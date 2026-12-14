@@ -130,6 +130,7 @@
           state.workspaces=[{id:member.org_id,name:member.org_name||'Organisation',plan:'',domain:'',initials:'O'}];
           state.activeWorkspaceId=member.org_id;state.roles=member.roles||[];
           state.demo=member.org_id==='org-demo-001';state.apiConnected=true;
+          const evidenceFooter=byId('workspace-evidence-footer');if(evidenceFooter)evidenceFooter.textContent=state.demo?'Demo workspace · sample records':'Workspace evidence · provider sources identified in reports';
           activeHealth=health;
           byId('atom-signin').hidden=true;byId('app').hidden=false;
           await this.syncFromBackend();
