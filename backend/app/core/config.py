@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     marketing_model_brand_context: bool = False
     marketing_visibility_probes_enabled: bool = False
     allow_campaign_pause: bool = False
+    marketing_public_pages_enabled: bool = False
 
     class Config:
         env_file = ".env"
