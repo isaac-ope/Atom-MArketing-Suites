@@ -1,5 +1,7 @@
 # Atom Marketing: evidence, measurement and release gates
 
+> Historical engineering snapshot. The shipped product guides in the documentation site (`/docs/`, source in `docs/site/content.mjs`) describe the newer implemented workflows. This earlier scope and research record is retained for provenance; do not use its older capability list as the current product matrix.
+
 This document records an independent implementation direction. No Ryze backend has been reverse engineered. Do not advertise superiority before controlled outcome evidence exists.
 
 ## External reference systems (reviewed 2026-12-14)

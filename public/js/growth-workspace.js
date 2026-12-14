@@ -10,7 +10,7 @@
   const types=[['ad_copy','Ad copy'],['social_post','Social post'],['email_sequence','Email sequence'],['landing_page','Landing page'],['seo_brief','SEO brief'],['launch_plan','Launch plan']];
   function e(tag,text,cls){const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=String(text);if(cls)n.className=cls;return n;}
   function btn(text,action,primary=false){const b=e('button',text,'btn '+(primary?'btn-primary':'btn-secondary'));b.type='button';b.onclick=action;return b;}
-  function card(title,desc){const c=e('section',null,'card growth-card');c.append(e('h2',title));if(desc)c.append(e('p',desc,'t-meta'));return c;}
+  function card(title,desc){const c=e('section',null,'card growth-card');const head=e('div',null,'growth-card-head');head.append(e('h2',title));const help=window.AtomDocs?.cardLink(title);if(help)head.append(help);c.append(head);if(desc)c.append(e('p',desc,'t-meta'));return c;}
   function status(host,text,error=false){host.className=error?'field-error':'field-help';host.setAttribute('role',error?'alert':'status');host.textContent=text;}
   let fieldCounter=0;
   function field(form,label,name,opts={}){
@@ -286,6 +286,7 @@
     panel.setAttribute('aria-labelledby','growth-tab-'+key);
     const page=$('page-growth-workspace');page.querySelector('.page-title').textContent=tabDefs.find(x=>x[0]===key)?.[1]||'Marketing';
     page.querySelector('.page-desc').textContent=subtitles[key]||'';
+    const help=$('growth-module-help');if(help&&window.AtomDocs){help.href=window.AtomDocs.url(window.AtomDocs.modules[key]);help.setAttribute('aria-label','Learn more about '+page.querySelector('.page-title').textContent+' (opens in new tab)');}
     for(const nav of document.querySelectorAll('[data-growth-module]')){if(page.classList.contains('active')&&nav.dataset.growthModule===key)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current');}
     const rootNav=document.querySelector('[data-page="growth-workspace"]');
     if(page.classList.contains('active')&&key==='brand')rootNav?.setAttribute('aria-current','page');else rootNav?.removeAttribute('aria-current');

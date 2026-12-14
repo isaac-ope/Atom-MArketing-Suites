@@ -67,7 +67,8 @@
     {title:'Operations center',sub:'Trace IDs, request history, errors and worker status',page:'module:observability',type:'Operate'},
     {title:'Atom Connect',sub:'Lease-bound authorized connector reads',page:'module:ecosystem',type:'Platform'},
     {title:'Workspace settings',sub:'Instance configuration and account',page:'module:settings',type:'Platform'},
-    {title:'Website scan',sub:'Observed public HTML checks',page:'website-scan',type:'Discover'}
+    {title:'Website scan',sub:'Observed public HTML checks',page:'website-scan',type:'Discover'},
+    {title:'Documentation',sub:'Quickstart, feature guides, troubleshooting and API reference',page:'docs',type:'Resources'}
   ];
 
   const state = {
@@ -480,7 +481,7 @@
         btn.onclick = () => {
           results.classList.remove('open');
           input.value = '';
-          if(btn.dataset.searchPage.startsWith('module:'))window.AtomGrowthSelect(btn.dataset.searchPage.slice(7));else if(window.showPage)window.showPage(btn.dataset.searchPage);
+          if(btn.dataset.searchPage==='docs')window.open('/docs/','_blank','noopener,noreferrer');else if(btn.dataset.searchPage.startsWith('module:'))window.AtomGrowthSelect(btn.dataset.searchPage.slice(7));else if(window.showPage)window.showPage(btn.dataset.searchPage);
         };
       });
     }

@@ -18,3 +18,10 @@ venv/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Generated documentation (source is docs/site and public/docs/assets)
+/public/docs/index.html
+/public/docs/guides/
+/public/docs/assets/search-index.json
+/public/docs/assets/vendor/
+/node_modules/

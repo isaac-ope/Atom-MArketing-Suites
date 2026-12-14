@@ -105,6 +105,7 @@
     if (!panel) return;
     const controls = el('div',undefined,'section-card');
     controls.append(el('h2','Evidence-backed campaign audit'));
+    const auditHelp=el('a','Learn more about audits and evidence','atom-doc-link');auditHelp.href='/docs/guides/assistant/#audit';auditHelp.target='_blank';auditHelp.rel='noopener noreferrer';controls.append(auditHelp);
     const selector = el('select',undefined,'field-input'); selector.id = 'atom-evidence-dataset';
     selector.setAttribute('aria-label','Dated marketing evidence dataset');
     const placeholder = el('option','Select dated dataset (or legacy workspace)'); placeholder.value = ''; selector.append(placeholder);

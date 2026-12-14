@@ -1,5 +1,7 @@
 # Atom Marketing — open marketing operating system
 
+> Historical engineering snapshot. The shipped product guides in the documentation site (`/docs/`, source in `docs/site/content.mjs`) describe the newer implemented workflows. This earlier scope and research record is retained for provenance; do not use its older capability list as the current product matrix.
+
 ## Product principle
 User-owned data, exportable artefacts, transparent measurements, optional local models, no hidden paid-service dependency in basic workflows. A public repository is not automatically open-source licensed. Repository owner must confirm rights to the code, Crowther assets and bundled dependencies and explicitly approve the license (Apache-2.0 for permissive reuse or AGPL-3.0 for network-use copyleft). Do not represent this branch as licensed until approved.
 

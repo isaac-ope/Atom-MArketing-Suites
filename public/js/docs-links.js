@@ -24,7 +24,7 @@
     'Answer evidence':'ai-visibility#report','Build a campaign link':'tracking#build',
     'Record attribution events':'measurement#events','Cross-channel attribution':'measurement#attribution',
     'Binary experiment analysis':'experiments#analysis','Bayesian marketing mix model':'mmm#fit',
-    'Budget scenario':'budget-scenarios#analysis','Advertising controls':'advertising#policy',
+    'Constrained budget scenarios':'budget-scenarios#analysis','Advertising controls':'advertising#policy',
     'Preview campaign change':'advertising#preview','Campaign approvals':'advertising#execute',
     'Atom Connect':'integrations#atom-connect','Workspace configuration':'settings#configuration',
     'Create a marketing agent':'agents#builder','Configured agents':'agents#tools',

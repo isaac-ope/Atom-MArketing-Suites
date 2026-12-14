@@ -2,6 +2,10 @@
 
 An AI-powered marketing platform for managing paid ads, social media, SEO, website performance, AI search visibility, analytics, and automations from one workspace.
 
+## Product documentation
+
+The public documentation is served at `/docs/` by the frontend. It includes a quickstart, feature guides, administrator guides, diagrams, search, deep links, and a live OpenAPI endpoint browser. In-app Help and Learn more links point to the relevant sections. The Docker frontend image builds it automatically. For a static host, run `node scripts/build-docs.mjs --with-mermaid` before publishing `public/`. Node.js 22+ is required for the documentation build. For offline text-only development use `node scripts/build-docs.mjs`; Mermaid source remains readable without the renderer. See [documentation contributor guide](docs/site/README.md).
+
 ## Architecture and production operations
 
 See [Architecture, reliability and operations](docs/architecture-and-operations.md) for execution boundaries, telemetry, database safety and release gates. Before starting production, provision strong secrets and an HTTPS origin. Use DEBUG=true and localhost only for isolated development.
@@ -52,9 +56,10 @@ docker compose down
 
 1. **Frontend:**
    ```powershell
+   # Requires Node.js 22+; also builds the documentation.
    python serve_frontend.py
    ```
-   Serves `public/` on `http://127.0.0.1:3000` (works standalone with built-in mock fallback).
+   Serves `public/` on `http://127.0.0.1:3000`; documentation is at `/docs/` and works before sign-in. Use `--without-mermaid` for an offline text build.
 
 2. **Backend:**
    ```powershell
