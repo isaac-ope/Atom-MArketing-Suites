@@ -13,7 +13,7 @@ import app.main
 from app.core.config import settings
 from app.core.database import Base,get_db
 from app.core.auth import make_session_cookie
-from app.api import growth,lifecycle,delivery,media,research,ecosystem,routes
+from app.api import growth,lifecycle,delivery,media,research,ecosystem,routes,product,conversations,marketing_data,measurement
 from app.models.user import User,Organization
 from app.models.lifecycle import Contact,Exposure,Touch,Conversion
 from app.models.delivery import DeliveryJob
@@ -39,7 +39,7 @@ class OSFixture(unittest.TestCase):
                 User(id="other",org_id="b",email="other@example.com",roles=["app_admin"])])
             db.commit()
         api=FastAPI()
-        for r in (growth.router,lifecycle.router,lifecycle.public_router,delivery.router,media.router,research.router,ecosystem.router,routes.router):api.include_router(r)
+        for r in (growth.router,lifecycle.router,lifecycle.public_router,delivery.router,media.router,research.router,ecosystem.router,routes.router,product.router,conversations.router,marketing_data.router,measurement.router):api.include_router(r)
         def dep():
             with self.Session() as db:yield db
         api.dependency_overrides[get_db]=dep
