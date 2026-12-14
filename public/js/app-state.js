@@ -112,7 +112,7 @@
         error.status = resp.status;
         throw error;
       }
-      return responseType === 'text' ? resp.text() : resp.json();
+      return responseType === 'text' ? resp.text() : responseType === 'blob' ? resp.blob() : resp.json();
     },
 
     async init({skipDemo=false}={}) {

@@ -4,7 +4,7 @@
   const $=id=>document.getElementById(id);
   const api=(path,method='GET',body,options={})=>window.AtomAPI.request(path,{method,...(body===undefined?{}:{body:JSON.stringify(body)}),...options});
   let panel,tabs,active='brand',generation=0;
-  const tabDefs=[['brand','Brand'],['drafts','Content & pages'],['visibility','AI visibility'],['tracking','Campaign links'],['operations','Data & monitoring']];
+  const tabDefs=[['brand','Brand'],['drafts','Content & pages'],['visibility','AI visibility'],['tracking','Campaign links'],['operations','Data & monitoring'],['research','Search & research'],['pages','Published pages'],['crm','Contacts'],['delivery','Delivery & journeys'],['measurement','Measurement'],['media','Media studio'],['ads','Advertising'],['ecosystem','Atom Connect'],['settings','Settings']];
   const types=[['ad_copy','Ad copy'],['social_post','Social post'],['email_sequence','Email sequence'],['landing_page','Landing page'],['seo_brief','SEO brief'],['launch_plan','Launch plan']];
   function e(tag,text,cls){const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=String(text);if(cls)n.className=cls;return n;}
   function btn(text,action,primary=false){const b=e('button',text,'btn '+(primary?'btn-primary':'btn-secondary'));b.type='button';b.onclick=action;return b;}
@@ -260,7 +260,7 @@
     if(!runs.items.length)rr.append(e('p','No worker runs recorded.','t-meta'));receipts.append(rr);
     host.replaceChildren(c,listCard,monitor,receipts);
   }
-  const renderers={brand:brandTab,drafts:draftsTab,visibility:visibilityTab,tracking:trackingTab,operations:operationsTab};
+  const renderers={brand:brandTab,drafts:draftsTab,visibility:visibilityTab,tracking:trackingTab,operations:operationsTab,...window.AtomGrowthExtension({api,e,btn,card,status,field,formIn,submit,empty,fail,loading,row,lines,dateText,pct,readJSON,jsonDownload,download,draw,select})};
   function draw(){
     if(!panel)return;
     const id=++generation;const target=e('div',null,'growth-panel');panel.replaceChildren(target);loading(target);
@@ -268,16 +268,23 @@
     Promise.resolve(renderers[active](target)).catch(err=>{if(id===generation)fail(target,err,draw);});
   }
   function select(key){
-    active=key;for(const b of tabs.querySelectorAll('button')){const selected=b.dataset.growthTab===key;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;}draw();
+    if(!renderers[key])return;active=key;for(const b of tabs.querySelectorAll('button')){const selected=b.dataset.growthTab===key;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;}for(const nav of document.querySelectorAll('[data-growth-module]')){if(nav.dataset.growthModule===key)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current');}draw();
   }
   function init(){
     panel=$('growth-panel');tabs=$('growth-tabs');if(!panel||!tabs)return;
     tabs.setAttribute('role','tablist');
     for(const [key,label] of tabDefs){const b=e('button',label,'tab');b.type='button';b.dataset.growthTab=key;b.setAttribute('role','tab');b.setAttribute('aria-controls','growth-panel');b.setAttribute('aria-selected',String(key===active));b.tabIndex=key===active?0:-1;b.onclick=()=>select(key);tabs.append(b);}
     panel.setAttribute('role','tabpanel');
+    window.AtomGrowthSelect=key=>{window.showPage('growth-workspace');select(key);};
+    const originalPage=window.showPage;
+    const aliases={'ads-google':'ads','ads-meta':'ads','ads-tiktok':'ecosystem','ads-linkedin':'ecosystem','social-studio':'drafts','social-calendar':'delivery','social-scheduled':'delivery','social-published':'delivery','social-analytics':'measurement','seo-overview':'research','seo-audit':'research','seo-keywords':'research','seo-rankings':'research','seo-competitors':'research','website-overview':'pages','website-pages':'pages','website-content':'drafts','website-performance':'research','ai-visibility':'visibility','ai-brand':'visibility','ai-competitors':'visibility','ai-citations':'visibility','analytics':'measurement','automations':'operations','integrations':'ecosystem','billing':'settings','settings':'settings'};
+    window.showPage=id=>{if(aliases[id]){window.AtomGrowthSelect(aliases[id]);return false;}return originalPage(id);};
     tabs.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const i=tabDefs.findIndex(x=>x[0]===active);const j=event.key==='Home'?0:event.key==='End'?tabDefs.length-1:(i+(event.key==='ArrowRight'?1:tabDefs.length-1))%tabDefs.length;select(tabDefs[j][0]);tabs.children[j].focus();});
     document.addEventListener('atom:page',event=>{if(event.detail==='growth-workspace')draw();});
-    document.addEventListener('atom:session',()=>{if($('page-growth-workspace').classList.contains('active'))draw();});
+    document.addEventListener('atom:session',()=>{if($('page-growth-workspace').classList.contains('active'))draw();if(window.AtomState?.apiConnected)renderers.settingsOverview?.($('page-dashboard'));});
+    document.addEventListener('atom:page',event=>{if(event.detail==='dashboard'&&window.AtomState?.apiConnected)renderers.settingsOverview?.($('page-dashboard'));});
+    if(window.AtomState?.apiConnected)renderers.settingsOverview?.($('page-dashboard'));
+    else $('page-dashboard').replaceChildren(e('p','Connecting to workspace…','t-meta'));
     for(const page of document.querySelectorAll('.page')) {
       if(['page-growth-workspace','page-ai-agent','page-website-scan'].includes(page.id))continue;
       const header=page.querySelector('.page-header');
