@@ -21,6 +21,7 @@
   const SEARCH_INDEX = [
     { title: 'Overview / Dashboard', sub: 'Command centre & KPIs', page: 'dashboard', type: 'Module' },
     { title: 'AI Marketing Agent', sub: 'Ask Atom, approvals & tasks', page: 'ai-agent', type: 'Module' },
+    { title: 'Growth workspace', sub: 'Brand, content, visibility and campaign tracking', page: 'growth-workspace', type: 'Module' },
     { title: 'Google Ads', sub: 'Search & Shopping campaigns', page: 'ads-google', type: 'Advertising' },
     { title: 'Meta Ads', sub: 'Facebook & Instagram paid ads', page: 'ads-meta', type: 'Advertising' },
     { title: 'TikTok Ads', sub: 'Short-form video campaigns', page: 'ads-tiktok', type: 'Advertising' },
@@ -68,13 +69,20 @@
   const AtomAPI = {
     async request(path, options = {}) {
       const url = `${API_BASE}${path}`;
+      const {responseType, ...fetchOptions} = options;
       const resp = await fetch(url, {
+        ...fetchOptions,
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-        ...options
+        headers: { 'Content-Type': 'application/json', ...(fetchOptions.headers || {}) }
       });
-      if (!resp.ok) throw new Error(`API ${resp.status}`);
-      return resp.json();
+      if (!resp.ok) {
+        let detail;
+        try { detail = (await resp.json()).detail; } catch (_) {}
+        const error = new Error(typeof detail === 'string' ? detail : 'The request could not be completed.');
+        error.status = resp.status;
+        throw error;
+      }
+      return responseType === 'text' ? resp.text() : resp.json();
     },
 
     async init() {
@@ -104,6 +112,7 @@
       }
       renderWorkspaceUI();
       renderNotifications();
+      document.dispatchEvent(new CustomEvent('atom:session', {detail:state.apiConnected}));
     },
 
     async syncFromBackend() {
@@ -112,18 +121,18 @@
           this.request('/api/dashboard/summary'),
           this.request('/api/notifications')
         ]);
-        if (notifs.status === 'fulfilled' && Array.isArray(notifs.value) && notifs.value.length) {
-          state.notifications = notifs.value.map((n, idx) => ({
+        if (notifs.status === 'fulfilled' && Array.isArray(notifs.value.items)) {
+          state.notifications = notifs.value.items.map((n, idx) => ({
             id: String(n.id || idx),
             category: n.category || 'system',
             title: n.title || 'Notification',
-            detail: n.message || n.detail || '',
+            detail: n.description || '',
             time: n.created_at ? 'Recent' : 'Just now',
-            read: Boolean(n.is_read),
+            read: Boolean(n.read),
             page: 'dashboard'
           }));
         }
-        if (summary.status === 'fulfilled' && summary.value && summary.value.metrics) {
+        if (summary.status === 'fulfilled' && summary.value && summary.value.summary) {
           updateDashboardFromBackend(summary.value);
         }
       } catch (_) {
@@ -133,7 +142,7 @@
   };
 
   function updateDashboardFromBackend(data) {
-    const m = data.metrics || {};
+    const m = data.summary || {};
     const dash = document.getElementById('page-dashboard');
     if (!dash) return;
     const cards = dash.querySelectorAll('.stats-grid .stat-card .stat-value');

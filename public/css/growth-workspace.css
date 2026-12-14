@@ -1,0 +1,82 @@
+/* Product UI extensions. Crowther Design Standard v1.3; tokens.css is unchanged. */
+.crowther-sphere { display:inline-block; background:var(--ink); mask:url("../logo/crowther-mark.svg") center/contain no-repeat; -webkit-mask:url("../logo/crowther-mark.svg") center/contain no-repeat; }
+.sidebar-inner { display:flex; flex-direction:column; min-height:0; height:100%; }
+.sidebar-header { flex:none; }
+.sidebar-header .lockup { min-width:0; }
+.sb-scroll { min-height:0; }
+.nav-group-label { margin:var(--s-4) var(--s-3) var(--s-1); font-size:var(--fs-sm); font-weight:500; color:var(--text-3); }
+.nav-item { width:100%; text-align:left; flex:none; }
+.nav-item > svg { width:var(--icon); height:var(--icon); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.sidebar-collapse { cursor:pointer; display:flex; align-items:center; gap:var(--s-2); margin:var(--s-2); padding:var(--s-2); border-radius:var(--r-ctl); font-size:var(--fs-sm); color:var(--text-2); }
+.sidebar-collapse:hover { background:var(--hover); }
+.sidebar-foot { flex:none; }
+.app.collapsed .nav-item { justify-content:center; padding:0; }
+.app.collapsed .nav-item span, .app.collapsed .nav-group-label, .app.collapsed .sidebar-collapse span { display:none; }
+.app.collapsed .sb-head { justify-content:center; padding:0; }
+.app.collapsed .sidebar-collapse { justify-content:center; }
+.topbar-center { flex:1; min-width:0; max-width:420px; }
+.topbar-right { display:flex; align-items:center; gap:var(--s-2); flex:none; }
+.search input { min-width:0; flex:1; background:transparent; border:none; outline:none; }
+.btn-icon { width:var(--icon-btn); height:var(--icon-btn); display:inline-grid; place-items:center; color:var(--text-2); border-radius:var(--r-ctl); position:relative; }
+.btn-icon:hover { background:var(--hover); color:var(--text); }
+.topbar .avatar { width:var(--icon-btn); height:var(--icon-btn); border-radius:var(--r-pill); background:var(--ink); color:var(--on-ink); }
+.page-header { padding:0; margin-bottom:var(--s-7); }
+.page-header .eyebrow { text-transform:none; letter-spacing:normal; font-size:var(--fs-sm); margin-bottom:var(--s-1); }
+.page-header h1 { font-size:var(--fs-title); line-height:var(--lh-tight); letter-spacing:var(--ls-title); }
+.page-header .page-desc { margin-top:var(--s-2); }
+.section-card { box-shadow:var(--shadow-card); padding:var(--s-5) var(--s-6); margin-bottom:var(--s-4); }
+.stat-card { box-shadow:var(--shadow-card); padding:var(--s-5) var(--s-6); }
+.stat-card .stat-value { font-size:var(--fs-stat); line-height:1; font-variant-numeric:tabular-nums; }
+.stat-card .stat-label { font-size:var(--fs-md); }
+.stats-grid { gap:var(--s-4); }
+.field-input { width:100%; min-width:0; min-height:var(--input-h); padding:var(--s-2) var(--s-3); border-radius:var(--r-ctl); border:1px solid var(--border-strong); background:var(--surface); font-size:var(--fs-md); }
+.field-input:focus { border-color:var(--ink); }
+.atom-modal-backdrop { background:var(--scrim); }
+.atom-modal { border-radius:var(--r-panel); box-shadow:var(--shadow-pop); }
+.legacy-source-note { margin:0 0 var(--s-4); color:var(--text-3); font-size:var(--fs-sm); }
+.growth-panel { min-width:0; display:grid; gap:var(--s-4); }
+.growth-panel > * { min-width:0; }
+.growth-tabs { padding:0; gap:var(--s-6); border-radius:0; background:transparent; overflow-x:auto; }
+.growth-tabs .tab { height:40px; border-radius:0; padding:0; font-size:var(--fs-md); border-bottom:2px solid transparent; flex:none; background:transparent; }
+.growth-tabs .tab[aria-selected="true"] { color:var(--ink); font-weight:500; border-bottom-color:var(--ink); }
+.growth-form { width:100%; max-width:var(--dialog-md); display:flex; flex-direction:column; gap:var(--s-5); }
+.growth-form textarea.input { padding:var(--s-3); min-height:calc(var(--input-h) * 2); resize:vertical; }
+.growth-form .input { display:block; min-width:0; }
+.growth-field { min-width:0; }
+.growth-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2); }
+.growth-card { padding:var(--s-5) var(--s-6); display:grid; gap:var(--s-4); min-width:0; }
+.growth-card h2 { font-size:var(--fs-base); font-weight:600; }
+.growth-card .block-title { margin:0; }
+.growth-card .t-meta, .growth-card .field-help { overflow-wrap:anywhere; }
+.growth-list .row { padding:var(--s-4) 0; }
+.growth-list .row .grow { flex:1; min-width:0; overflow-wrap:anywhere; }
+.growth-list .row-title { font-weight:500; }
+.growth-table { width:100%; overflow:auto; }
+.growth-table table { min-width:100%; }
+.growth-table .table tbody tr:hover { background:var(--hover); }
+.growth-table .table th,.growth-table .table td { height:var(--row-table); white-space:normal; }
+.growth-table .table td:first-child { font-weight:500; }
+.growth-preview { width:100%; aspect-ratio:4/3; border:1px solid var(--border); border-radius:var(--r-ctl); background:var(--surface); }
+.growth-code { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--surface-sunken); border-radius:var(--r-ctl); padding:var(--s-4); font-size:var(--fs-mono); line-height:var(--lh-read); }
+.growth-skeleton { height:var(--input-h); }
+.growth-empty { display:grid; gap:var(--s-3); justify-items:center; }
+.growth-result { overflow-wrap:anywhere; }
+.growth-card .note { color:var(--text-3); font-size:var(--fs-sm); }
+@media(max-width:900px) {
+  .app.collapsed { grid-template-columns:minmax(0,1fr); }
+  .app.collapsed .sidebar .nav-item { justify-content:flex-start; padding:0 var(--s-3); }
+  .app.collapsed .sidebar .nav-item span,.app.collapsed .nav-group-label,.app.collapsed .lockup .name { display:initial; }
+  .app.collapsed .sb-head { justify-content:flex-start; padding:0 var(--s-4); }
+  .sidebar-close.menu-btn { display:inline-grid !important; margin-left:auto; }
+  .page-header h1 { font-size:26px; }
+  .field-input { font-size:16px; }
+  .stats-grid,.connected-grid,.quick-actions,.platform-pages { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .split { grid-template-columns:minmax(0,1fr); }
+  .topbar-right { gap:var(--s-1); }
+}
+@media(max-width:560px) {
+  .stats-grid,.connected-grid,.quick-actions,.platform-pages { grid-template-columns:minmax(0,1fr); }
+  .growth-card { padding:var(--s-4); }
+  .topbar { padding:0 var(--s-2); }
+  .topbar-right [aria-label="Help"] { display:none; }
+}
