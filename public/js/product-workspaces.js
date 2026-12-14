@@ -143,5 +143,204 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
     search.addEventListener('input',()=>{clearTimeout(timer);offset=0;timer=setTimeout(load,200);});permission.onchange=()=>{offset=0;load();};
     await load();
   }
-  return {crm};
+
+  function externalLink(url,label){
+    try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Unsafe URL');
+      const a=e('a',label||u.hostname,'record-source-link');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';return a;
+    }catch(_){return e('span','Invalid source URL','t-meta');}
+  }
+  function showReport(host,record){
+    const report=record.report||{},title=e('h3',record.title,'record-section-title');host.replaceChildren(title);
+    if(record.kind==='crowther_research'){
+      const results=Array.isArray(report.results)?report.results:[];
+      const meta=e('div',null,'record-row-actions');meta.append(pill('Crowther Search'),pill(human(report.status),report.status==='complete'?'positive':''),e('span',results.length+' sources','t-meta'));
+      host.append(meta,e('p',report.query||'','record-query'));
+      for(const result of results){
+        const source=e('article',null,'research-source'),url=result.url||'';
+        source.append(externalLink(url,result.title||url),e('p',url,'record-source-domain'),e('p',result.snippet||'No excerpt available.'));
+        if(Array.isArray(result.engines)&&result.engines.length)source.append(e('p',result.engines.join(' · '),'t-meta'));host.append(source);
+      }
+      if(!results.length)host.append(e('p','No confirmed matching sources. Refine the question.','t-meta'));
+      for(const text of report.limitations||[])host.append(e('p',text,'t-meta'));
+    }else if(record.kind==='search_console'){
+      const totals=report.property_totals?.[0]||{},grid=e('div',null,'record-stat-grid');
+      for(const [label,value] of [['Clicks',totals.clicks],['Impressions',totals.impressions],['CTR',typeof totals.ctr==='number'?pct(totals.ctr):null],['Avg. position',totals.position?.toFixed(1)]]){
+        const c=e('div',null,'card record-stat');c.append(e('span',label,'t-meta'),e('strong',value===null||value===undefined?'Not measured':String(value),'record-stat-value'));grid.append(c);
+      }
+      host.append(e('p',(report.property||'')+' · '+(report.period||[]).join(' – '),'t-meta'),grid);
+      const rows=report.keyword_page_rows||[];
+      host.append(table(['Query','Page','Clicks','Impressions','CTR','Position'],rows.slice(0,50).map(r=>[r.keys?.[0],r.keys?.[1],r.clicks,r.impressions,pct(r.ctr),r.position?.toFixed(1)])),e('p','Showing '+Math.min(rows.length,50)+' of '+rows.length+' returned rows. Export the full report.','t-meta'));
+      for(const text of report.limits||[])host.append(e('p',text,'t-meta'));
+    }else if(record.kind==='ga4'){
+      const dims=(report.dimension_headers||[]).map(x=>human(x.name)),metrics=(report.metric_headers||[]).map(x=>human(x.name));
+      host.append(e('p',(report.property||'')+' · '+(report.period||[]).join(' – '),'t-meta'));
+      host.append(table([...dims,...metrics],(report.rows||[]).slice(0,50).map(r=>[...(r.dimensionValues||[]).map(x=>x.value),...(r.metricValues||[]).map(x=>x.value)])));
+      host.append(e('p','Showing a preview of '+(report.rows||[]).length+' returned rows; provider row count '+report.row_count+'.','t-meta'));
+      for(const text of report.limits||[])host.append(e('p',text,'t-meta'));
+    }else{
+      window.AtomMarketingReport(host,record);
+    }
+    host.append(action('Export report',()=>jsonDownload(record,'research-report.json')));
+  }
+  async function research(host){
+    const results=await Promise.allSettled([api('/api/research/records'),api('/api/research/competitors'),api('/api/research/crowther/capabilities'),api('/api/ecosystem/capabilities')]);if(!host.isConnected)return;
+    const records=results[0].status==='fulfilled'?results[0].value:null,watches=results[1].status==='fulfilled'?results[1].value:null,crowther=results[2].status==='fulfilled'?results[2].value:null,connect=results[3].status==='fulfilled'?results[3].value:null;
+    const shell=e('div',null,'record-workspace');
+    const hero=card('Market & competitor research','Ask a focused question. Crowther Search collects public web evidence and source excerpts.');
+    const sourcebar=e('div',null,'provider-status-row'),source=e('div',null,'record-identity');
+    source.append(e('span','C','record-avatar'),e('div','Crowther Search','record-section-title'));
+    sourcebar.append(source,pill(crowther?crowther.configured?'Configured':'Not configured':'Status unavailable',crowther?.configured?'positive':''));
+    const form=formIn(hero),question=field(form,'Research question','market-query',{multiline:true,maxLength:500,rows:3,placeholder:'Which competitors offer AI advertising automation, and how do their pricing models differ?'}),category=field(form,'Research category','market-category',{options:(crowther?.categories||['companies','competitors','markets','news','pricing']).map(x=>[x,human(x)])});
+    const searchResult=e('div',null,'research-results');searchResult.hidden=true;
+    submit(form,'Research with Crowther',async msg=>{
+      const record=await api('/api/research/crowther','POST',{title:question.value.trim().slice(0,160),category:category.value,query:question.value,confirm_search:true});status(msg,'Research saved.');searchResult.hidden=false;showReport(searchResult,record);await refreshRecords();
+    });
+    if(!crowther?.configured||!admin()){for(const control of form.elements)control.disabled=true;}
+    hero.insertBefore(sourcebar,form);
+    if(!crowther?.configured)hero.append(e('p','An administrator must configure the organisation-specific Crowther Search key and HTTPS endpoint. No sample results are substituted.','field-help'));
+    hero.append(searchResult);
+    const providerGrid=e('div',null,'provider-grid');
+    function providerTile(title,caption,state,callback,label){
+      const c=e('article',null,'card provider-tile'),top=e('div',null,'provider-tile-head');top.append(e('strong',title),pill(state));c.append(top,e('p',caption,'t-meta'),action(label,callback,'btn btn-secondary btn-sm'));return c;
+    }
+    function google(){
+      modalForm(host,'Import a Google report','Read from an authorised property. Tokens are used for this request only.',f=>({
+        source:field(f,'Source','google-source',{options:[['search_console','Search Console'],['ga4','Google Analytics 4']]}),
+        property:field(f,'Property','google-property',{placeholder:'sc-domain:example.com or numeric GA4 ID'}),
+        token:field(f,'Scoped access token','google-token',{type:'password'}),
+        start:field(f,'Start date','google-start',{type:'date'}),end:field(f,'End date','google-end',{type:'date'})
+      }),async v=>{try{return await api('/api/research/google','POST',{source:v.source.value,property_id:v.property.value,access_token:v.token.value,start_date:v.start.value,end_date:v.end.value});}finally{v.token.value='';}},'Fetch report',async r=>{searchResult.hidden=false;showReport(searchResult,r);await refreshRecords();});
+    }
+    providerGrid.append(providerTile('Google Search Console & Analytics','Fetch actual organic search or GA4 data for completed reporting dates.','Scoped token required',google,'Fetch report'),
+      providerTile('Atom Connect','Approved read actions for Google Ads, GA4, Search Console, TikTok Business and LinkedIn Pages.',''+(connect?connect.configured?'Lease required':'Not configured':'Status unavailable'),()=>window.AtomGrowthSelect('ecosystem'),'Manage connectors'));
+    if(!admin())providerGrid.querySelector('button').disabled=true;
+    const watch=card('Competitor observations','Watch public HTML changes; this is not an estimate of competitor traffic or advertising spend.');
+    const watchTop=e('div',null,'record-row-actions'),create=action('Add watch',()=>modalForm(host,'Add competitor watch','Monitor observable changes on a public website.',f=>({
+      name:field(f,'Competitor name','watch-name'),url:field(f,'Public website URL','watch-url',{type:'url'}),cadence:field(f,'Hours between checks','watch-hours',{type:'number',min:12,max:168,value:24})
+    }),v=>api('/api/research/competitors','POST',{name:v.name.value,url:v.url.value,interval_hours:Number(v.cadence.value)}),'Create watch',()=>draw()),'btn btn-primary');create.hidden=!admin();watchTop.append(create);watch.append(watchTop);
+    if(!watches)watch.append(e('p','Competitor watch list unavailable.','field-error'));
+    else if(watches.items.length)watch.append(table(['Competitor','Website','Cadence','State','Next run',''],watches.items.map(w=>[w.name,externalLink(w.url,w.url),w.interval_hours+' hours',pill(w.enabled?'Enabled':'Stopped',w.enabled?'positive':''),w.next_run?dateText(w.next_run):'—',admin()&&w.enabled?action('Stop',async()=>{try{await api('/api/research/competitors/'+id(w.id)+'/stop','POST',{});await draw();}catch(err){window.AtomUI?.toast(err.message);}}):'—'])));
+    else watch.append(e('p','No competitor watches yet.','t-meta'));
+    if(watches?.runs?.length)watch.append(e('h3','Recent observations','record-section-title'),table(['Watch','Status','Observed',''],watches.runs.slice(0,20).map(r=>[watches.items.find(w=>w.id===r.watch_id)?.name||'Saved watch',pill(human(r.status)),dateText(r.started_at),r.record_id?action('View report',()=>openReport(r.record_id)):'—'])));
+    const library=card('Saved research','Open an evidence report or export it for analysis.'),libraryRows=e('div'),libraryFilter=e('input',null,'input record-search');
+    libraryFilter.type='search';libraryFilter.placeholder='Search saved research';libraryFilter.setAttribute('aria-label','Search saved research');library.append(libraryFilter,libraryRows);
+    let current=records?.items||[];
+    async function openReport(recordId){modal(host,'Research report','Saved evidence and source details.',(body,d)=>{
+      body.append(e('p','Loading report…','t-meta'));api('/api/research/records/'+id(recordId)).then(r=>{if(d.isConnected)showReport(body,r);}).catch(err=>{if(d.isConnected)body.replaceChildren(e('p',err.message,'field-error'));});
+    });}
+    function renderLibrary(){
+      const term=libraryFilter.value.toLowerCase().trim(),items=current.filter(r=>(r.title+' '+r.kind).toLowerCase().includes(term));
+      libraryRows.replaceChildren(items.length?table(['Report','Source','Created',''],items.map(r=>[r.title,human(r.kind),dateText(r.created_at),action('View report',()=>openReport(r.id))])):e('p',records?'No matching research records.':'Research library unavailable.','t-meta'));
+    }
+    async function refreshRecords(){try{current=(await api('/api/research/records')).items;renderLibrary();}catch(err){window.AtomUI?.toast('Report saved; refresh library to reload.');}}
+    libraryFilter.oninput=renderLibrary;renderLibrary();
+    shell.append(hero,providerGrid,watch,library);host.replaceChildren(shell);
+  }
+
+  async function delivery(host){
+    const [caps,drafts,contacts,connections,plans,jobs]=await Promise.all([api('/api/delivery/capabilities'),api('/api/growth/drafts?limit=100'),api('/api/lifecycle/contacts?limit=200&permission=confirmed'),api('/api/delivery/connections'),api('/api/delivery/plans'),api('/api/delivery/jobs?limit=200')]);if(!host.isConnected)return;
+    const shell=e('div',null,'record-workspace'),head=e('div',null,'record-workspace-head'),title=e('div'),actions=e('div',null,'record-row-actions');
+    title.append(e('h2','Publishing workspace'),e('p','Prepare content, review delivery and track actual dispatch outcomes.','t-meta'));
+    const createPost=action('New social post',()=>social(),'btn btn-primary'),createJourney=action('New email journey',()=>journey(),'btn btn-secondary');
+    createPost.hidden=createJourney.hidden=!admin();actions.append(createJourney,createPost);head.append(title,actions);
+    const statusBar=e('div',null,'provider-status-row');statusBar.append(pill(caps.dispatch_enabled?'Dispatch enabled':'Dispatch disabled',caps.dispatch_enabled?'positive':''),pill(caps.smtp_configured?'SMTP configured':'SMTP not configured'),e('span','Native social: Facebook Pages and Mastodon · text only','t-meta'));
+    const statGrid=e('div',null,'record-stat-grid');
+    for(const [label,value] of [['Plans awaiting review',plans.items.filter(x=>x.status==='pending_review').length],['Queued jobs',jobs.items.filter(x=>x.status==='queued').length],['Accepted jobs',jobs.items.filter(x=>x.status==='accepted').length],['Uncertain jobs',jobs.items.filter(x=>x.status==='uncertain').length]]){
+      const c=e('div',null,'card record-stat');c.append(e('span',label+' (recent)','t-meta'),e('strong',String(value),'record-stat-value'));statGrid.append(c);
+    }
+    const approved=kind=>drafts.items.filter(x=>x.kind===kind&&x.status==='approved'),enabled=connections.items.filter(x=>x.enabled);
+    const byPlan=new Map();for(const job of jobs.items){if(!byPlan.has(job.plan_id))byPlan.set(job.plan_id,[]);byPlan.get(job.plan_id).push(job);}
+    const byAccount=new Map(connections.items.map(x=>[x.id,x]));
+    function planState(p){
+      const children=byPlan.get(p.id)||[];
+      if(children.some(x=>x.status==='uncertain'))return 'Needs reconciliation';
+      if(children.some(x=>x.status==='dispatching'))return 'Dispatching';
+      if(children.some(x=>x.status==='queued'))return 'Scheduled';
+      if(p.kind==='social_post'&&children.some(x=>x.receipt?.state==='published_verified'))return 'Published · verified';
+      if(p.kind==='email_journey'&&children.some(x=>x.status==='accepted'))return 'Acceptance recorded';
+      return human(p.status);
+    }
+    function missing(title,description,route,label){
+      modal(host,title,description,(body,d)=>body.append(action(label,()=>{d.close();window.AtomGrowthSelect(route);},'btn btn-primary')));
+    }
+    function social(){
+      const posts=approved('social_post');
+      if(!posts.length)return missing('Create social content first','A current approved social draft is required before making a publishing plan.','drafts','Open content studio');
+      if(!enabled.length){modal(host,'Connect a publishing account','Verify a Facebook Page or Mastodon account before preparing a social post.',(body,d)=>body.append(action('Connect account',()=>{d.close();account();},'btn btn-primary')));return;}
+      modalForm(host,'New social post','This creates a review plan, not an immediate external post.',form=>{
+        const draft=field(form,'Approved content','social-draft',{options:options(posts,x=>x.title)}),connection=field(form,'Publishing account','social-connection',{options:options(enabled,x=>x.name+' · '+human(x.provider))}),text=field(form,'Post text','social-text',{multiline:true,maxLength:3000,rows:6}),delay=field(form,'Hours after approval','social-delay',{type:'number',min:0,max:168,value:0});
+        const preview=e('div',null,'social-preview'),identity=e('div',null,'record-identity'),avatar=e('span','A','record-avatar'),who=e('strong','Choose account'),copy=e('p','Your post preview','social-preview-text'),count=e('span','0 characters','t-meta');identity.append(avatar,who);preview.append(e('div','Post preview','eyebrow'),identity,copy,count);form.append(preview);
+        function update(){const acct=byAccount.get(connection.value);who.textContent=acct?.name||'Choose account';avatar.textContent=(acct?.name||'A').slice(0,2).toUpperCase();copy.textContent=text.value||'Your post preview';count.textContent=text.value.length+' / 3000 characters';}
+        text.oninput=update;connection.onchange=update;let request=0;
+        draft.onchange=async()=>{const key=++request;if(!draft.value)return;try{const d=await api('/api/growth/drafts/'+id(draft.value));if(key!==request||!form.isConnected)return;text.value=[d.content.headline,...d.content.sections.filter(s=>s.label==='Post body').map(s=>s.text),d.content.cta,d.content.destination].filter(Boolean).join('\n\n').slice(0,3000);update();}catch(err){window.AtomUI?.toast(err.message);}};
+        return {draft,connection,text,delay};
+      },v=>{const d=posts.find(x=>x.id===v.draft.value);if(!d)throw Error('Select approved content');return api('/api/delivery/social','POST',{draft_id:d.id,draft_revision:d.revision,connection_id:v.connection.value,text:v.text.value,delay_hours:Number(v.delay.value)});},'Create review plan',()=>draw());
+    }
+    function journey(){
+      const emails=approved('email_sequence');
+      if(!emails.length)return missing('Create email content first','Approve an email sequence in Content & pages before building the journey.','drafts','Open content studio');
+      if(!contacts.items.length)return missing('Confirm recipient permission','Email journeys require contacts with recorded confirmed permission.','crm','Open contacts');
+      modalForm(host,'New email journey','Select eligible recipients and exact messages. Delivery is separately reviewed.',form=>{
+        const title=field(form,'Journey name','journey-title'),draft=field(form,'Approved email sequence','journey-draft',{options:options(emails,x=>x.title)}),recipients=field(form,'Recipients with confirmed permission','journey-contacts',{options:contacts.items.map(x=>[x.id,(x.name||x.email)+' · '+x.email])});recipients.multiple=true;
+        const list=e('div',null,'journey-steps'),steps=[];form.append(list);
+        function addStep(subject='',body='',delay=steps.length*24){
+          if(steps.length>=5)return;const box=e('div',null,'journey-step'),header=e('div',null,'record-workspace-head'),label=e('h3','Step '+(steps.length+1),'record-section-title');
+          const entry={box,label};header.append(label,action('Remove',()=>{if(steps.length===1)return;steps.splice(steps.indexOf(entry),1);box.remove();steps.forEach((x,i)=>x.label.textContent='Step '+(i+1));},'btn btn-ghost btn-sm'));box.append(header);
+          entry.subject=field(box,'Subject','journey-subject-'+crypto.randomUUID(),{value:subject,maxLength:160});entry.body=field(box,'Message','journey-body-'+crypto.randomUUID(),{value:body,multiline:true,rows:4,maxLength:10000});entry.delay=field(box,'Hours after approval','journey-delay-'+crypto.randomUUID(),{type:'number',min:0,max:720,value:delay});steps.push(entry);list.append(box);
+        }
+        addStep();form.append(action('Add email step',()=>addStep()));
+        let serial=0;draft.onchange=async()=>{const key=++serial;if(!draft.value)return;try{const d=await api('/api/growth/drafts/'+id(draft.value));if(key!==serial||!form.isConnected)return;const parts=d.content.sections.filter(s=>/^Email \d/i.test(s.label)).slice(0,5);if(!parts.length)return;if(steps.some(s=>s.subject.value||s.body.value)&&!confirm('Replace the current message steps with this draft?'))return;list.replaceChildren();steps.length=0;parts.forEach((s,i)=>{const first=s.text.split('\n')[0];addStep(first.replace(/^Subject:\s*/i,'').slice(0,160),s.text.split('\n').slice(1).join('\n')||s.text,i*24);});}catch(err){window.AtomUI?.toast(err.message);}};
+        return {title,draft,recipients,steps};
+      },v=>{const d=emails.find(x=>x.id===v.draft.value);if(!d)throw Error('Select approved content');return api('/api/delivery/journeys','POST',{title:v.title.value,draft_id:d.id,draft_revision:d.revision,contact_ids:[...v.recipients.selectedOptions].map(x=>x.value),steps:v.steps.map(s=>({subject:s.subject.value,body:s.body.value,delay_hours:Number(s.delay.value)}))});},'Create review plan',()=>draw());
+    }
+    function account(){modalForm(host,'Connect publishing account','Use an authorised scoped token. Credentials are stored encrypted after verification.',f=>({
+      provider:field(f,'Provider','social-provider',{options:caps.providers.map(x=>[x,x==='facebook_page'?'Facebook Page':human(x)])}),
+      account:field(f,'Account ID','social-account'),token:field(f,'Scoped access token','social-token',{type:'password'})
+    }),async v=>{try{return await api('/api/delivery/connections','POST',{provider:v.provider.value,account_id:v.account.value,access_token:v.token.value});}finally{v.token.value='';}},'Verify connection',()=>draw());}
+    function openPlan(p){
+      modal(host,p.title,p.kind==='social_post'?'Exact social content and publishing receipt.':'Exact message steps and approval state.',(body,d)=>{
+        const payload=p.payload||{};body.append(pill(planState(p)));
+        if(p.kind==='social_post'){
+          body.append(e('p',byAccount.get(payload.connection_id)?.name||'Publishing account','t-meta'),e('p',payload.text||'','social-preview-text'),e('p','Delay after approval: '+payload.delay_hours+' hours','t-meta'));
+        }else{
+          body.append(e('p',(payload.contact_ids?.length||0)+' selected recipients','t-meta'));
+          for(const [i,s] of (payload.steps||[]).entries()){const box=e('section',null,'journey-step');box.append(e('p','Step '+(i+1)+' · '+s.delay_hours+' hours after approval','t-meta'),e('h3',s.subject),e('p',s.body,'social-preview-text'));body.append(box);}
+        }
+        const children=byPlan.get(p.id)||[];
+        if(children.length)body.append(table(['Step','Due','State','Receipt'],children.map(j=>[j.step+1,dateText(j.due_at),pill(human(j.status)),j.receipt?action('Export',()=>jsonDownload(j,'delivery-receipt.json')):'—'])));
+        const footer=e('div',null,'record-dialog-actions'),msg=e('p',null,'field-help');
+        const review=async decision=>{for(const b of footer.querySelectorAll('button'))b.disabled=true;try{await api('/api/delivery/plans/'+id(p.id)+'/review','POST',{decision,fingerprint:p.fingerprint});d.close();await draw();}catch(err){status(msg,err.message,true);for(const b of footer.querySelectorAll('button'))b.disabled=false;}};
+        if(admin()&&p.status==='pending_review'&&caps.dispatch_enabled)footer.append(action('Approve exact plan',()=>review('approve'),'btn btn-primary'));
+        if(admin()&&['pending_review','approved'].includes(p.status))footer.append(action('Cancel plan',()=>{if(confirm('Cancel pending delivery? Requests already accepted cannot be recalled.'))review('cancel');},'btn btn-secondary'));
+        body.append(msg,footer);
+        if(p.status==='pending_review')body.append(e('p','A separate administrator must approve. The worker rechecks current policy, content and permission before dispatch.','t-meta'));
+      });
+    }
+    const list=card('Delivery plans','Social posts and email journeys. Filter recent saved plans by channel and state.'),tools=e('div',null,'record-filter-controls'),filter=e('input',null,'input record-search'),kind=e('select',null,'input');
+    filter.type='search';filter.placeholder='Search plans';filter.setAttribute('aria-label','Search delivery plans');kind.setAttribute('aria-label','Filter delivery type');
+    for(const [v,t] of [['','All types'],['social_post','Social posts'],['email_journey','Email journeys']]){const opt=e('option',t);opt.value=v;kind.append(opt);}
+    const rows=e('div');tools.append(filter,kind);list.append(tools,rows);
+    function renderPlans(){const items=plans.items.filter(p=>(!kind.value||kind.value===p.kind)&&p.title.toLowerCase().includes(filter.value.toLowerCase()));rows.replaceChildren(items.length?table(['Plan','Channel','Status','Created',''],items.map(p=>[p.title,human(p.kind),pill(planState(p)),dateText(p.created_at),action('View plan',()=>openPlan(p))])):e('p','No matching delivery plans. Create a social post or email journey to begin.','t-meta'));}
+    filter.oninput=kind.onchange=renderPlans;renderPlans();
+    const calendar=card('Publishing calendar','Actual queued and recorded job due times in your browser time zone. Pending review plans have no scheduled job yet.');
+    let week=new Date();week.setHours(0,0,0,0);week.setDate(week.getDate()-(week.getDay()+6)%7);
+    const weekHeader=e('div',null,'record-workspace-head'),weekLabel=e('strong'),weekControls=e('div',null,'record-row-actions'),weekGrid=e('div',null,'publishing-week');
+    function shift(n){week.setDate(week.getDate()+n*7);renderWeek();}
+    weekControls.append(action('Previous week',()=>shift(-1)),action('Next week',()=>shift(1)));weekHeader.append(weekLabel,weekControls);calendar.append(weekHeader,weekGrid);
+    function renderWeek(){
+      const end=new Date(week);end.setDate(end.getDate()+6);weekLabel.textContent=week.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' – '+end.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});weekGrid.replaceChildren();
+      for(let i=0;i<7;i++){const day=new Date(week);day.setDate(day.getDate()+i);const next=new Date(day);next.setDate(next.getDate()+1);const cell=e('section',null,'publishing-day');cell.append(e('span',day.toLocaleDateString(undefined,{weekday:'short'}),'t-meta'),e('strong',String(day.getDate())));
+        const match=jobs.items.filter(j=>j.due_at*1000>=day.getTime()&&j.due_at*1000<next.getTime());for(const j of match){const p=plans.items.find(x=>x.id===j.plan_id);if(p)cell.append(action(p.title+' · '+human(j.status),()=>openPlan(p),'calendar-job'));else cell.append(e('p',human(j.status),'t-meta'));}
+        if(!match.length)cell.append(e('span','—','t-meta'));weekGrid.append(cell);
+      }
+    }renderWeek();
+    const accounts=card('Publishing accounts','Verified account identities, not generic integration switches.'),connectButton=action('Connect account',account,'btn btn-secondary');connectButton.hidden=!admin();accounts.append(connectButton);
+    accounts.append(connections.items.length?table(['Account','Provider','State',''],connections.items.map(c=>[c.name,human(c.provider),pill(c.enabled?'Verified':'Disconnected',c.enabled?'positive':''),admin()&&c.enabled?action('Disconnect',async()=>{if(!confirm('Disconnect this publishing account? Pending jobs will fail eligibility checks.'))return;try{await api('/api/delivery/connections/'+id(c.id)+'/disconnect','POST',{});draw();}catch(err){window.AtomUI?.toast(err.message);}}):'—'])):e('p','No verified social publishing accounts.','t-meta'));
+    const email=card('Email journeys','Consent-aware plans with separate approval and SMTP dispatch.');email.append(action('Create email journey',journey,'btn btn-secondary'));if(!admin())email.querySelector('button').disabled=true;
+    const receipts=card('Delivery receipts','Actual provider acceptance or verified post IDs. Email acceptance does not establish inbox delivery.');
+    receipts.append(jobs.items.length?table(['Plan','Step','Due','Outcome',''],jobs.items.map(j=>[plans.items.find(p=>p.id===j.plan_id)?.title||'Saved plan',j.step+1,dateText(j.due_at),pill(human(j.status)),j.receipt?action('Export receipt',()=>jsonDownload(j,'delivery-receipt.json')):'—'])):e('p','No delivery jobs yet.','t-meta'));
+    shell.append(head,statusBar,statGrid,list,calendar,accounts,email,receipts);host.replaceChildren(shell);
+  }
+
+  return {crm,research,delivery};
 };
