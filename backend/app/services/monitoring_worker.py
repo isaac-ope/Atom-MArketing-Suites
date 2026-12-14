@@ -137,7 +137,10 @@ def main():
     logging.basicConfig(level=logging.INFO)
     while True:
         try:
-            if not tick():
+            from app.services.research import competitor_tick
+            ran=tick()
+            watched=competitor_tick()
+            if not ran and not watched:
                 time.sleep(15)
         except Exception:
             LOG.error("Marketing worker database unavailable; retrying")

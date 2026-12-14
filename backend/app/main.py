@@ -20,6 +20,7 @@ from app.api.growth import router as growth_router
 from app.api.local_auth import router as local_auth_router
 from app.api.lifecycle import router as lifecycle_router, public_router
 from app.api.delivery import router as delivery_router
+from app.api.research import router as research_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -67,6 +68,7 @@ app.include_router(growth_router)
 app.include_router(local_auth_router)
 app.include_router(lifecycle_router)
 app.include_router(delivery_router)
+app.include_router(research_router)
 app.include_router(public_router)
 
 
