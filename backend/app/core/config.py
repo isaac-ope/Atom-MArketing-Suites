@@ -31,6 +31,16 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     openrouter_model: str = "openai/gpt-4o-mini"
 
+    # Optional provider credentials. Never put these into prompts or responses.
+    marketing_vault_key: str = ""
+    google_marketing_client_id: str = ""
+    google_marketing_client_secret: str = ""
+    google_ads_developer_token: str = ""
+    google_ads_api_version: str = "v26"
+    meta_ads_api_version: str = ""
+    marketing_worker_enabled: bool = False
+    allow_campaign_pause: bool = False
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

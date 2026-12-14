@@ -1,5 +1,7 @@
 """Atom Marketing Suite — FastAPI Application."""
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -10,11 +12,20 @@ from app.api.auth import router as auth_router
 from app.api.routes import router as api_router
 from app.api.marketing_intelligence import router as intelligence_router
 from app.core.config import validate_runtime
+from app.api.marketing_data import router as data_router
 
 app = FastAPI(
     title=settings.app_name,
     version="0.2.0",
 )
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # Do not echo invalid inputs (including access tokens) or raw request bodies.
+    return JSONResponse(status_code=422, content={"detail": [
+        {"loc": list(e["loc"]), "type": e["type"], "msg": e["msg"]} for e in exc.errors()
+    ]})
+
 
 # CORS — allow frontend
 app.add_middleware(
@@ -41,6 +52,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(api_router)
 app.include_router(intelligence_router)
+app.include_router(data_router)
 
 
 @app.on_event("startup")
