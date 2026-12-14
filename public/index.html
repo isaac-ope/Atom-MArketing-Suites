@@ -406,17 +406,17 @@
           <h1>AI Marketing Agent</h1>
           <p class="page-desc">Your marketing assistant. Analyse saved evidence, ask questions and review recommendations.</p><a class="atom-doc-link" href="/docs/guides/assistant/" target="_blank" rel="noopener noreferrer">Learn more about Ask Atom</a>
         </div>
-        <div class="section-card chat-area">
-          <div id="atom-intelligence-controls"></div>
+        <div class="section-card chat-area atom-chat-workspace">
+          <div id="atom-chat-toolbar"></div><div id="atom-intelligence-controls" hidden></div>
           <div class="chat-messages" aria-live="polite"></div>
           <p class="footnote">Recommendations require review. No external advertising changes are made by this interface.</p>
           <div class="suggestion-chips">
-            <span class="suggestion-chip">Analyse this month's performance</span>
-            <span class="suggestion-chip">Create social content plan</span>
-            <span class="suggestion-chip">SEO opportunity scan</span>
-            <span class="suggestion-chip">Best-performing campaigns</span>
-            <span class="suggestion-chip">Improve conversion rate</span>
-            <span class="suggestion-chip">Generate marketing report</span>
+            <button type="button" class="suggestion-chip">Summarize selected evidence</button>
+            <button type="button" class="suggestion-chip" data-module="drafts">Create social content</button>
+            <button type="button" class="suggestion-chip" data-module="research">Explore search research</button>
+            <button type="button" class="suggestion-chip">Compare recorded campaigns</button>
+            <button type="button" class="suggestion-chip" data-module="measurement">Measure conversions</button>
+            <button type="button" class="suggestion-chip" data-module="operations">Connect evidence</button>
           </div>
           <div class="composer" style="margin-top:16px">
             <textarea rows="1" placeholder="Ask Atom to analyse, create, or recommend something..." aria-label="Ask Atom"></textarea>

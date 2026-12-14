@@ -167,6 +167,13 @@ class MediaTests(OSFixture):
             self.assertEqual(self.client.get(path+"/content").status_code,409)
 
 class ResearchTests(unittest.TestCase):
+    def test_crowther_answer_retains_sources_and_rejects_invalid_citations(self):
+        from app.services.crowther_search import parse_answer
+        data={"query":"example","results":[{"id":"S1","url":"https://example.com","title":"Example"}],"answer":{"status":"generated","text":"Example [S1].","citations":[{"id":"S1","url":"https://example.com"}],"claims":[{"citation_ids":["S1"]}]},"meta":{"partial":True}}
+        result=parse_answer(data);self.assertEqual(result["answer_status"],"generated");self.assertTrue(result["partial"])
+        data["answer"]["citations"][0]["url"]="https://other.example.com"
+        result=parse_answer(data);self.assertIsNone(result["answer"]);self.assertEqual(result["answer_status"],"citation_validation_failed");self.assertEqual(len(result["results"]),1)
+
     def sample(self):
         start=date.today()-timedelta(weeks=61)
         weeks=[]

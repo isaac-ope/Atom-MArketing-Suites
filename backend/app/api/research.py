@@ -73,3 +73,15 @@ def crowther_research(body:crowther_search.ResearchInput,request:Request,db:Sess
     try:result=crowther_search.research(m.org_id,body)
     except (ProviderError,ValueError,TypeError,KeyError,AttributeError):raise HTTPException(502,"Crowther Search could not return confirmed evidence") from None
     return record(db,m,"crowther_research",body.title,result)
+
+
+@router.post("/answer",status_code=201)
+def research_answer(body:crowther_search.AnswerInput,request:Request,db:Session=Depends(get_db)):
+    m=admin(request,db)
+    if not crowther_search.configured(m.org_id):raise HTTPException(503,"Crowther Search is not configured for this organisation")
+    if not consume_bucket(db,"crowther-research:"+m.org_id,seconds=86400,limit=30,now=int(time.time())):
+        db.rollback();raise HTTPException(429,"Daily research limit reached")
+    db.commit()
+    try:result=crowther_search.answer(m.org_id,body)
+    except (ProviderError,ValueError,TypeError,KeyError,AttributeError):raise HTTPException(502,"Crowther Search could not return confirmed evidence") from None
+    return record(db,m,"crowther_answer",body.query[:160],result)

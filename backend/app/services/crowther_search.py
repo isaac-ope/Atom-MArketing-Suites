@@ -75,3 +75,45 @@ def answer_observation(request,org):
         return request.study(model,"answered",answer["text"],cites)
     except (pd.ProviderError,ValueError,TypeError,KeyError,AttributeError,IndexError):
         return request.study(model,"failed")
+
+
+class AnswerInput(Contract):
+    query:str=Field(min_length=3,max_length=500)
+    confirm_search:Literal[True]
+
+def parse_answer(data):
+    """Keep source evidence even when a generated answer cannot be validated."""
+    if not isinstance(data,dict) or not isinstance(data.get("results"),list):raise ValueError("Invalid search result")
+    sources={}
+    for result in data["results"][:8]:
+        key=result.get("id")
+        if not isinstance(key,str) or not key or len(key)>32 or key in sources:raise ValueError("Invalid source identifier")
+        url=result["url"];http_url(url)
+        sources[key]={"id":key,"url":url,"title":str(result.get("title",""))[:300],"snippet":str(result.get("snippet",""))[:600],
+                      "evidence":str(result.get("evidence","unknown"))[:80]}
+    raw=data.get("answer") or {}
+    state=raw.get("status","unavailable")
+    if state not in ("generated","insufficient_evidence","unavailable"):state="unavailable"
+    text=None;cites=[]
+    if state=="generated":
+        try:
+            if not isinstance(raw.get("text"),str) or not raw["text"].strip() or len(raw["text"])>16000:raise ValueError()
+            for c in raw.get("citations",[]):
+                if not isinstance(c,dict) or c.get("id") not in sources or c.get("url")!=sources[c["id"]]["url"]:raise ValueError()
+                if c["id"] not in cites:cites.append(c["id"])
+            if not cites:raise ValueError()
+            for claim in raw.get("claims",[]):
+                if not claim.get("citation_ids") or any(i not in cites for i in claim["citation_ids"]):raise ValueError()
+            text=raw["text"]
+        except (ValueError,TypeError,KeyError,AttributeError):
+            state="citation_validation_failed";cites=[]
+    meta=data.get("meta") or {}
+    return {"source":"crowther_search","query":str(data.get("query",""))[:500],"answer_status":state,"answer":text,
+            "citation_ids":cites,"results":list(sources.values()),"partial":bool(meta.get("partial") or meta.get("deadline_hit")),
+            "limitations":["Citations identify returned pages, not independent factual verification.","No advertising or publishing action was taken."]}
+
+def answer(org,body):
+    data=call(org,"/v1/search",{"query":body.query,"depth":"standard","max_results":8,"max_tokens":4000,
+        "include":["passages","answer"],"deadline_ms":20000})
+    result=parse_answer(data);result["query"]=body.query
+    return result

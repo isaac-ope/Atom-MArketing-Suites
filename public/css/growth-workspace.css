@@ -295,3 +295,20 @@ button.overview-metric:hover{border-color:var(--border-strong);box-shadow:var(--
 .calendar-job{padding:var(--s-2);border:1px solid var(--border);background:var(--surface-sunken);border-radius:var(--r-chip);font-size:var(--fs-xs);text-align:left;overflow-wrap:anywhere;width:100%}
 .calendar-job:hover{border-color:var(--border-strong)}
 @media(max-width:760px){.provider-grid{grid-template-columns:minmax(0,1fr)}}
+
+.atom-chat-workspace{padding:var(--s-6);gap:var(--s-4);max-width:var(--page-narrow);margin-inline:auto}
+.atom-chat-toolbar{display:grid;gap:var(--s-3);padding-bottom:var(--s-4);border-bottom:1px solid var(--border)}
+.atom-chat-toolbar .record-segments button[aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
+.chat-source-settings{display:grid;gap:var(--s-2)}.chat-source-settings[hidden]{display:none}
+.chat-evidence-selector{display:flex;gap:var(--s-2);align-items:center;flex-wrap:wrap}.chat-evidence-selector select{flex:1;min-width:min(100%,var(--settings-nav));width:auto}
+.chat-model-label{display:flex;align-items:center;gap:var(--s-2);color:var(--text-2);font-size:var(--fs-sm)}
+.atom-chat-workspace .chat-messages{min-height:var(--dialog-sm);display:flex;flex-direction:column;gap:var(--s-4)}
+.atom-chat-workspace .chat-msg{border:0;padding:var(--s-3) 0}.atom-chat-workspace .chat-bubble{display:grid;gap:var(--s-3);min-width:0}.atom-chat-workspace .chat-avatar{flex:none}
+.chat-result-card{padding:var(--s-4);border:1px solid var(--border-strong);border-radius:var(--r-card);display:grid;gap:var(--s-3);min-width:0;background:var(--surface)}
+.chat-result-card h3{font-size:var(--fs-lg);margin:0}
+.chat-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s-3)}.chat-kpi{padding:var(--s-3);display:grid;gap:var(--s-1);background:var(--surface-sunken);border-radius:var(--r-ctl);min-width:0}
+.chat-kpi strong{font-size:var(--fs-xl);font-weight:500;overflow-wrap:anywhere}.chat-advisory{white-space:pre-wrap;overflow-wrap:anywhere;line-height:var(--lh-read)}
+.atom-chat-workspace .suggestion-chips{display:flex;flex-wrap:wrap;gap:var(--s-2)}.atom-chat-workspace .composer{margin:0!important}
+#page-ai-agent>dialog input[type=file]{max-width:100%}#page-ai-agent>dialog form{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap}
+#page-ai-agent>dialog form .field-input{flex:1;min-width:min(100%,var(--settings-nav))}
+@media(max-width:560px){.atom-chat-workspace{padding:var(--s-3)}.chat-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

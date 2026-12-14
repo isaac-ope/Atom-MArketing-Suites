@@ -53,7 +53,7 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
   async function crm(host){
     const shell=e('section',null,'record-workspace'),header=e('div',null,'record-workspace-head'),title=e('div');
     title.append(e('h2','All contacts'),e('p','Manage your pipeline and marketing permission.','t-meta'));
-    const add=action('Add contact',()=>create(),'btn btn-primary');add.classList.add('record-add');add.hidden=!admin();
+    const add=action('Add contact',()=>create(),'btn btn-primary');add.classList.add('record-add');add.setAttribute('aria-label','Add contact');add.hidden=!admin();
     header.append(title,add);
     const stats=e('div',null,'record-stat-grid'),filters=e('div',null,'record-toolbar'),segments=e('div',null,'record-segments'),controls=e('div',null,'record-filter-controls');
     const search=e('input',null,'input record-search');search.type='search';search.placeholder='Search name or email';search.setAttribute('aria-label','Search contacts');search.maxLength=160;
@@ -151,10 +151,10 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
   }
   function showReport(host,record){
     const report=record.report||{},title=e('h3',record.title,'record-section-title');host.replaceChildren(title);
-    if(record.kind==='crowther_research'){
+    if(record.kind==='crowther_research'||record.kind==='crowther_answer'){
       const results=Array.isArray(report.results)?report.results:[];
-      const meta=e('div',null,'record-row-actions');meta.append(pill('Crowther Search'),pill(human(report.status),report.status==='complete'?'positive':''),e('span',results.length+' sources','t-meta'));
-      host.append(meta,e('p',report.query||'','record-query'));
+      const meta=e('div',null,'record-row-actions');meta.append(pill('Crowther Search'),pill(human(report.status||report.answer_status),report.status==='complete'||report.answer_status==='generated'?'positive':''),e('span',results.length+' sources','t-meta'));if(report.partial)meta.append(pill('Partial results'));
+      host.append(meta,e('p',report.query||'','record-query'));if(report.answer)host.append(e('p',report.answer,'social-preview-text'));
       for(const result of results){
         const source=e('article',null,'research-source'),url=result.url||'';
         source.append(externalLink(url,result.title||url),e('p',url,'record-source-domain'),e('p',result.snippet||'No excerpt available.'));
