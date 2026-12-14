@@ -27,3 +27,34 @@ jobs:
       - run: |
           for file in public/js/*.js; do node --check "$file"; done
       - run: docker compose config --quiet
+      - run: |
+          echo "d806adcf84fd836d4deb8cb8a6be245e956594f134b98c425b0175966127fa49  public/tokens.css" | sha256sum --check
+          echo "a279e0aa072b4560aaf701de72ad2fc6c4634c3235c6892300e2fdda13486670  public/logo/crowther-mark.svg" | sha256sum --check
+  browser:
+    runs-on: ubuntu-latest
+    env:
+      DEBUG: "true"
+      DATABASE_URL: "sqlite:///./browser-marketing.db"
+      FRONTEND_URL: "http://localhost:3000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          (cd backend && python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 > /tmp/atom-api.log 2>&1) &
+          python -m http.server 3000 --bind 127.0.0.1 --directory public > /tmp/atom-web.log 2>&1 &
+          for n in $(seq 1 40); do curl --fail --silent http://127.0.0.1:8001/health && break; sleep 1; done
+          node tests/growth-browser.cjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: growth-browser-screenshots
+          path: browser-artifacts/
+          if-no-files-found: ignore
