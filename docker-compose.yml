@@ -83,6 +83,8 @@ services:
       - MARKETING_ATOM_CONNECT_INTROSPECTION_URL=${MARKETING_ATOM_CONNECT_INTROSPECTION_URL:-}
       - MARKETING_ATOM_CONNECT_INTROSPECTION_TOKEN=${MARKETING_ATOM_CONNECT_INTROSPECTION_TOKEN:-}
       - MARKETING_ATOM_CONNECT_TENANCIES=${MARKETING_ATOM_CONNECT_TENANCIES:-}
+      - MARKETING_AGENTS_ENABLED=${MARKETING_AGENTS_ENABLED:-false}
+      - MARKETING_AGENT_MODEL_SUMMARY=${MARKETING_AGENT_MODEL_SUMMARY:-false}
       - MARKETING_TELEMETRY_ENABLED=${MARKETING_TELEMETRY_ENABLED:-true}
       - MARKETING_TRACE_SAMPLE_RATE=${MARKETING_TRACE_SAMPLE_RATE:-1.0}
       - MARKETING_OPERATIONS_RETENTION_DAYS=${MARKETING_OPERATIONS_RETENTION_DAYS:-90}
@@ -119,6 +121,17 @@ services:
       service: atom-api
     profiles: ["delivery"]
     command: ["python", "-m", "app.services.delivery_worker"]
+    ports: !reset []
+    healthcheck:
+      disable: true
+
+  agent-worker:
+    extends:
+      service: atom-api
+    profiles: ["agents"]
+    command: ["python", "-m", "app.services.agent_worker"]
+    environment:
+      MARKETING_AGENTS_ENABLED: "true"
     ports: !reset []
     healthcheck:
       disable: true

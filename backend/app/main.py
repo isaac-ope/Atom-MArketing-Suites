@@ -24,6 +24,7 @@ from app.api.research import router as research_router
 from app.api.media import router as media_router
 from app.api.ecosystem import router as ecosystem_router
 from app.api.operations import router as operations_router
+from app.api.agents import router as agents_router
 from app.core.telemetry import TelemetryMiddleware, configure, emit
 
 app = FastAPI(
@@ -79,6 +80,7 @@ app.include_router(research_router)
 app.include_router(media_router)
 app.include_router(ecosystem_router)
 app.include_router(operations_router)
+app.include_router(agents_router)
 app.include_router(public_router)
 
 

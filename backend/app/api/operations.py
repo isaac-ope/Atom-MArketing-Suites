@@ -12,6 +12,7 @@ from app.models.monitoring import MonitoringRun
 from app.models.execution import ExecutionIntent
 from app.models.research import CompetitorRun
 from app.models.media import MediaJob
+from app.models.agents import AgentRun
 from app.api.marketing_intelligence import current_member,review_permission
 
 router=APIRouter(tags=["operations"])
@@ -31,9 +32,9 @@ def summary(request:Request,db:Session=Depends(get_db)):
     m=admin(request,db);now=int(time.time())
     rows=db.query(WorkerHeartbeat.service,func.max(WorkerHeartbeat.seen_at)).group_by(WorkerHeartbeat.service).all()
     heartbeat=dict(rows)
-    services=[("monitoring",settings.marketing_worker_enabled),("delivery",settings.marketing_delivery_enabled)]
+    services=[("monitoring",settings.marketing_worker_enabled),("delivery",settings.marketing_delivery_enabled),("agent",settings.marketing_agents_enabled)]
     counts={}
-    for name,model in [("delivery",DeliveryJob),("monitoring",MonitoringRun),("advertising",ExecutionIntent),("competitor",CompetitorRun),("media",MediaJob)]:
+    for name,model in [("delivery",DeliveryJob),("monitoring",MonitoringRun),("advertising",ExecutionIntent),("competitor",CompetitorRun),("media",MediaJob),("agent",AgentRun)]:
         counts[name]=dict(db.query(model.status,func.count()).filter(model.org_id==m.org_id).group_by(model.status).all())
     return {"as_of":now,"database":"reachable","history_enabled":settings.marketing_telemetry_enabled,
             "retention_days":max(7,min(365,settings.marketing_operations_retention_days)),

@@ -198,7 +198,7 @@ def probes_enabled():
 
 
 def available_providers(org_id):
-    providers=['model_api'] if probes_enabled() else []
+    providers=['model_api'] if probes_enabled() and org_id!='org-demo-001' else []
     if (settings.marketing_visibility_probes_enabled and settings.marketing_openai_search_key and settings.marketing_openai_search_model
         and org_id!='org-demo-001' and org_id in {v.strip() for v in settings.marketing_search_orgs.split(',')}):
         providers.append('openai_search')

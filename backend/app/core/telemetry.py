@@ -16,7 +16,7 @@ from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-from opentelemetry.trace import Status,StatusCode,SpanKind
+from opentelemetry.trace import Status,StatusCode,SpanKind,SpanContext,TraceFlags,Link
 from app.core.config import settings
 
 LOG=logging.getLogger("atom.telemetry")
@@ -33,7 +33,7 @@ METRICS={}
 METHODS={"GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"}
 OUTCOMES={"claimed","executing","succeeded","failed","cancelled","interrupted","stale","uncertain",
           "accepted","verified","reconciliation_required","failed_preflight","reconciled_paused",
-          "reconciled_not_paused","reconciled_target","reconciled_other","completed","running","ready","queued",
+          "reconciled_not_paused","reconciled_target","reconciled_other","completed","running","ready","queued","partial","skipped",
           "success","client_error","server_error","denied","blocked"}
 KINDS={"monitoring","delivery","competitor","advertising","visibility","media","agent","http"}
 WORKERS={"monitoring","delivery","agent"}
@@ -143,9 +143,15 @@ def dependency_span(provider,method):
                  provider=provider,method=method,outcome=outcome,elapsed_ms=ms)
 
 @contextmanager
-def worker_span(kind,entity_id=None):
+def worker_span(kind,entity_id=None,origin=None):
     tracer=_tracer();token=REQUEST.set(uuid.uuid4().hex)
-    with tracer.start_as_current_span("workflow."+kind,record_exception=False,set_status_on_exception=False) as span:
+    links=[]
+    if origin and origin.get("trace_id") and origin.get("span_id"):
+        try:
+            sc=SpanContext(int(origin["trace_id"],16),int(origin["span_id"],16),True,TraceFlags(1))
+            if sc.is_valid:links.append(Link(sc))
+        except (ValueError,TypeError):pass
+    with tracer.start_as_current_span("workflow."+kind,links=links,record_exception=False,set_status_on_exception=False) as span:
         span.set_attribute("atom.workflow.kind",kind)
         if entity_id:span.set_attribute("atom.workflow.id",entity_id)
         emit("workflow.started",kind=kind,entity_id=entity_id)

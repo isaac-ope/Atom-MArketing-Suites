@@ -53,7 +53,7 @@ def snapshot(db,row,member):
 
 @router.get("/capabilities")
 def capabilities(request:Request,db:Session=Depends(get_db)):
-    current_member(request,db)
+    member=current_member(request,db)
     return {"template_drafts":True,"model_drafts":bool(settings.marketing_model_brand_context and settings.marketing_model_base_url and settings.marketing_model_name),
             "html_export":True,"visibility_import":True,"live_visibility_probes":bool(visibility.available_providers(member.org_id)),"visibility_providers":visibility.available_providers(member.org_id),"publication":settings.marketing_public_pages_enabled}
 
