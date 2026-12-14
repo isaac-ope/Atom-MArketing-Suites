@@ -55,16 +55,19 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
     const shell=e('section',null,'record-workspace'),header=e('div',null,'record-workspace-head'),title=e('div');
     title.append(e('h2','All contacts'),e('p','Manage your pipeline and marketing permission.','t-meta'));
     const add=action('Add contact',()=>create(),'btn btn-primary');add.classList.add('record-add');add.setAttribute('aria-label','Add contact');add.hidden=!admin();
-    header.append(title,add);
+    const headActions=e('div',null,'record-row-actions'),importBtn=action('Import CSV',()=>importContacts(),'btn btn-secondary');importBtn.hidden=!admin();headActions.append(importBtn,add);header.append(title,headActions);
     const stats=e('div',null,'record-stat-grid'),filters=e('div',null,'record-toolbar'),segments=e('div',null,'record-segments'),controls=e('div',null,'record-filter-controls');
     const search=e('input',null,'input record-search');search.type='search';search.placeholder='Search name or email';search.setAttribute('aria-label','Search contacts');search.maxLength=160;
     const permission=e('select',null,'input');permission.setAttribute('aria-label','Filter marketing permission');
     for(const [v,t] of [['','All permissions'],['confirmed','Subscribed'],['none','Not subscribed'],['pending','Pending confirmation'],['withdrawn','Withdrawn']]){const o=e('option',t);o.value=v;permission.append(o);}
     const result=e('div',null,'record-results'),notice=e('p',null,'field-help'),pager=e('div',null,'record-pagination'),info=e('span','','t-meta');
     const previous=action('Previous',()=>{offset=Math.max(0,offset-limit);load();}),next=action('Next',()=>{offset+=limit;load();});
-    pager.append(info,previous,next);controls.append(search,permission);filters.append(segments,controls);
+    const viewToggle=e('div',null,'record-row-actions'),tableBtn=action('Table',()=>{view='table';load();}),boardBtn=action('Pipeline',()=>{view='board';load();});viewToggle.append(tableBtn,boardBtn);
+    const bulk=e('div',null,'record-bulk-bar'),selectedInfo=e('span','0 selected','t-meta'),move=action('Move selected',()=>bulkMove(),'btn btn-secondary btn-sm');bulk.append(selectedInfo,move);bulk.hidden=true;
+    pager.append(info,previous,next);controls.append(search,permission,viewToggle);filters.append(segments,controls,bulk);
     const surface=e('div',null,'card record-surface');surface.append(filters,notice,result,pager);shell.append(header,stats,surface);host.replaceChildren(shell);
-    let stage='',offset=0,generation=0,timer,latest,limit=25;
+    let stage='',offset=0,generation=0,timer,latest,limit=25,view='table';const selected=new Map();
+    function updateSelection(){selectedInfo.textContent=selected.size+' selected on this page';bulk.hidden=!selected.size;move.disabled=!selected.size;}
     const segmentButtons=[];
     for(const [v,t] of [['','All contacts'],...stages.map(x=>[x,stageName(x)])]){
       const b=action(t,()=>{stage=v;offset=0;load();},'record-segment');b.setAttribute('aria-pressed',String(!v));segments.append(b);segmentButtons.push([b,v,t]);
@@ -85,14 +88,21 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
         const data=await api('/api/lifecycle/contacts?'+q);
         if(token!==generation||!host.isConnected)return;
         if(offset&&data.total<=offset){offset=Math.max(0,Math.floor(Math.max(0,data.total-1)/limit)*limit);return load();}
-        latest=data;showStats(data);
+        latest=data;showStats(data);selected.clear();updateSelection();tableBtn.setAttribute('aria-pressed',String(view==='table'));boardBtn.setAttribute('aria-pressed',String(view==='board'));
         const rows=data.items.map(item=>{
           const tags=e('div',null,'record-tags');for(const tag of item.tags)tags.append(e('span',tag,'record-tag'));if(!item.tags.length)tags.textContent='—';
           const controls=e('div',null,'record-row-actions');controls.append(action('View',()=>open(item.id),'btn btn-ghost btn-sm'));
           if(admin())controls.append(action('Edit',()=>edit(item),'btn btn-secondary btn-sm'));
-          return [contactIdentity(item,()=>open(item.id)),pill(stageName(item.stage),item.stage==='customer'?'positive':''),pill(permissionName(item.consent),item.consent==='confirmed'?'positive':item.consent==='withdrawn'?'negative':''),tags,dateText(item.created_at),controls];
+          const cells=[contactIdentity(item,()=>open(item.id)),pill(stageName(item.stage),item.stage==='customer'?'positive':''),pill(permissionName(item.consent),item.consent==='confirmed'?'positive':item.consent==='withdrawn'?'negative':''),tags,dateText(item.created_at),controls];
+          if(admin()){const checkbox=e('input');checkbox.type='checkbox';checkbox.setAttribute('aria-label','Select '+item.email);checkbox.onchange=()=>{if(checkbox.checked)selected.set(item.id,{id:item.id,revision:item.revision});else selected.delete(item.id);updateSelection();};cells.unshift(checkbox);}
+          return cells;
         });
-        if(rows.length)result.replaceChildren(table(['Name / email','Stage','Marketing permission','Tags','Added',''],rows));
+        if(rows.length&&view==='table')result.replaceChildren(table([...(admin()?['Select']:[]),'Name / email','Stage','Marketing permission','Tags','Added',''],rows));
+        else if(rows.length){
+          const board=e('div',null,'crm-board');for(const key of stages){const lane=e('section',null,'crm-lane'),items=data.items.filter(x=>x.stage===key);lane.append(e('h3',stageName(key)+' · '+items.length,'record-section-title'));
+            for(const item of items){const tile=e('article',null,'card crm-tile');tile.append(contactIdentity(item,()=>open(item.id)),pill(permissionName(item.consent)));if(admin())tile.append(action('Move stage',()=>edit(item)));lane.append(tile);}if(!items.length)lane.append(e('p','No contacts on this page','t-meta'));board.append(lane);}
+          result.replaceChildren(e('p','Pipeline shows the current filtered page. Use pagination to view more contacts.','t-meta'),board);
+        }
         else{
           const blank=e('div',null,'record-empty');blank.append(e('h3',data.workspace_total?'No matching contacts':'Your contacts will appear here'),e('p',data.workspace_total?'Try another search or filter.':'Add a contact or collect leads through published landing pages.','t-meta'));
           if(!data.workspace_total&&admin())blank.append(action('Add your first contact',create,'btn btn-primary'));result.replaceChildren(blank);
@@ -103,6 +113,32 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
       finally{if(token===generation)result.removeAttribute('aria-busy');}
     }
     const saved=async()=>{stage='';permission.value='';search.value='';offset=0;await load();window.AtomUI?.toast('Contact saved');};
+    function bulkMove(){
+      const refs=[...selected.values()];if(!refs.length)return;
+      modalForm(host,'Move selected contacts',refs.length+' contacts will change stage. Marketing permission is unchanged.',f=>({stage:field(f,'New stage','bulk-stage',{options:stages.map(x=>[x,stageName(x)])})}),v=>api('/api/product/contacts/stage','POST',{contacts:refs,stage:v.stage.value}),'Move contacts',async()=>{await load();window.AtomUI?.toast('Contact stages updated');});
+    }
+    function parseCSV(raw){
+      const rows=[];let row=[],value='',quoted=false,closed=false;raw=raw.replace(/^\uFEFF/,'');
+      function cell(){row.push(value);value='';closed=false;}
+      function finish(){cell();if(row.some(x=>x.trim()))rows.push(row);row=[];if(rows.length>501)throw Error('Import up to 500 contacts at a time.');}
+      for(let i=0;i<raw.length;i++){const ch=raw[i];
+        if(quoted){if(ch==='"'){if(raw[i+1]==='"'){value+='"';i++;}else{quoted=false;closed=true;}}else value+=ch;continue;}
+        if(ch===',' ){cell();continue;}if(ch==='\r'||ch==='\n'){if(ch==='\r'&&raw[i+1]==='\n')i++;finish();continue;}
+        if(closed)throw Error('Unexpected text after quoted CSV field.');if(ch==='"'){if(value.length)throw Error('Invalid quote in CSV field.');quoted=true;}else value+=ch;
+      }
+      if(quoted)throw Error('Unclosed quoted CSV field.');if(row.length||value.length||closed)finish();
+      if(rows.length<2)throw Error('Include a header and at least one contact.');
+      const header=rows.shift().map(x=>x.trim().toLowerCase());if(new Set(header).size!==header.length||!header.includes('email'))throw Error('CSV requires a unique email header; optional name and tags headers.');
+      if(header.some(x=>!['email','name','tags'].includes(x)))throw Error('Only email, name and tags columns are accepted. Consent cannot be imported.');
+      return rows.map((r,i)=>{if(r.length!==header.length)throw Error('Column count differs on row '+(i+2));const data=Object.fromEntries(header.map((h,j)=>[h,r[j].trim()]));return {email:data.email,name:data.name||'',tags:(data.tags||'').split(';').map(x=>x.trim()).filter(Boolean)};});
+    }
+    function importContacts(){modal(host,'Import contacts','Upload a CSV containing email, name and tags (semicolon-separated). Existing contacts are skipped; new contacts are not subscribed.',(body,d)=>{
+      const form=formIn(body),file=field(form,'CSV file','contacts-csv',{type:'file'});file.accept='.csv,text/csv';const msg=e('p',null,'field-help'),preview=e('div'),go=action('Import contacts',()=>commit(),'btn btn-primary');go.disabled=true;let records=null;
+      const inspect=e('button','Preview import','btn btn-secondary');inspect.type='submit';form.append(inspect,msg,preview,go);body.append(action('Download CSV template',()=>download('email,name,tags\nperson@example.com,Example Person,newsletter;customer\n','text/csv','contacts-template.csv')));
+      file.onchange=()=>{records=null;go.disabled=true;preview.replaceChildren();};
+      form.onsubmit=async event=>{event.preventDefault();go.disabled=true;records=null;inspect.disabled=true;try{const selectedFile=file.files[0];if(!selectedFile||selectedFile.size>1024*1024)throw Error('Select a CSV smaller than 1 MB.');const contacts=parseCSV(await selectedFile.text());const r=await api('/api/product/contacts/import','POST',{contacts,preview:true});records=contacts;preview.replaceChildren(e('p',r.new_contacts+' new · '+r.existing+' existing · '+r.duplicates_in_file+' duplicate rows'),e('p','No consent will be changed.','t-meta'));go.disabled=false;status(msg,'Preview ready.');}catch(err){status(msg,err.message,true);}finally{inspect.disabled=false;}};
+      async function commit(){if(!records)return;go.disabled=inspect.disabled=true;file.disabled=true;form.setAttribute('aria-busy','true');try{const r=await api('/api/product/contacts/import','POST',{contacts:records,preview:false});d.close();await load();window.AtomUI?.toast(r.inserted+' contacts imported');}catch(err){status(msg,err.message,true);records=null;}finally{inspect.disabled=false;file.disabled=false;form.removeAttribute('aria-busy');}}
+    });}
     function create(){
       if(!admin())return;
       modalForm(host,'Add contact','A new contact is not automatically subscribed to marketing.',form=>({
@@ -121,13 +157,15 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
     async function open(contactId){
       modal(host,'Contact details','Profile and recorded marketing permission.',(body,d)=>{
         body.append(e('p','Loading contact…','t-meta'));
-        Promise.all([api('/api/lifecycle/contacts/'+id(contactId)),api('/api/lifecycle/contacts/'+id(contactId)+'/consent')]).then(([item,history])=>{
+        Promise.all([api('/api/lifecycle/contacts/'+id(contactId)),api('/api/lifecycle/contacts/'+id(contactId)+'/consent'),api('/api/product/contacts/'+id(contactId)+'/timeline')]).then(([item,history,timeline])=>{
           if(!d.isConnected)return;
           const top=e('div',null,'record-detail-header'),identity=e('div');identity.append(e('h3',item.name||'Unnamed contact'),e('p',item.email,'t-meta'));top.append(identity,pill(stageName(item.stage)));
           const profile=e('div',null,'record-detail-profile');profile.append(e('div','Marketing permission','t-meta'),pill(permissionName(item.consent),item.consent==='confirmed'?'positive':''),e('div','Tags','t-meta'),e('div',item.tags.join(', ')||'No tags'),e('div','Created','t-meta'),e('div',dateText(item.created_at)));
           body.replaceChildren(top,profile,e('h3','Permission history','record-section-title'));
           if(history.items.length)body.append(table(['Decision','Evidence','Date'],history.items.map(h=>[permissionName(h.status),h.evidence,dateText(h.created_at)])));
           else body.append(e('p','No marketing permission has been recorded.','t-meta'));
+          body.append(e('h3','Contact activity','record-section-title'));
+          if(timeline.items.length)body.append(table(['Event','Details','Date'],timeline.items.map(v=>[human(v.kind),v.kind==='permission'?permissionName(v.status):v.kind==='touch'?[v.source,v.medium,v.campaign].join(' · '):v.currency+' '+v.value_minor+' minor units',dateText(v.at)])));else body.append(e('p','No recorded campaign touches or conversions.','t-meta'));
           if(admin()){
             const buttons=e('div',null,'record-dialog-actions');
             buttons.append(action('Edit contact',()=>{d.close();edit(item);},'btn btn-secondary'),action('Record permission',()=>{d.close();consent(item);},'btn btn-primary'));body.append(buttons);

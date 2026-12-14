@@ -321,3 +321,11 @@ button.overview-metric:hover{border-color:var(--border-strong);box-shadow:var(--
 .record-row-actions .btn{white-space:nowrap}
 .record-workspace .record-filter-controls>select{max-width:100%}
 .record-form .growth-field[hidden]{display:none}
+
+.record-bulk-bar{display:flex;gap:var(--s-3);align-items:center;justify-content:space-between;padding:var(--s-2) var(--s-3);border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--surface-sunken)}
+.record-bulk-bar[hidden]{display:none}
+.record-row-actions button[aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
+.crm-board{display:grid;grid-template-columns:repeat(5,minmax(180px,1fr));gap:var(--s-3);overflow-x:auto;padding:var(--s-4);max-width:100%}
+.crm-lane{display:flex;flex-direction:column;gap:var(--s-3);min-width:0;min-height:170px;background:var(--surface-sunken);padding:var(--s-3);border-radius:var(--r-card)}
+.crm-tile{display:grid;gap:var(--s-3);padding:var(--s-3);min-width:0}.crm-tile .record-identity{min-width:0;align-items:flex-start}.crm-tile .record-avatar{width:28px;height:28px}.crm-tile .record-pill,.crm-tile .btn{justify-self:start}
+.record-results>.t-meta{padding:var(--s-3) var(--s-4)}
