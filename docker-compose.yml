@@ -62,6 +62,15 @@ services:
     ports:
       - "127.0.0.1:8001:8001"
 
+  marketing-worker:
+    extends:
+      service: atom-api
+    profiles: ["monitoring"]
+    command: ["python", "-m", "app.services.monitoring_worker"]
+    environment:
+      MARKETING_WORKER_ENABLED: "true"
+    ports: !reset []
+
   atom-web:
     build:
       context: .

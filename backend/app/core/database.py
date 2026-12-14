@@ -25,5 +25,5 @@ def get_db():
 
 def init_db():
     """Create all tables."""
-    from app.models import user, campaign, post, analytics, marketing_intelligence, marketing_data  # noqa: F401
+    from app.models import user, campaign, post, analytics, marketing_intelligence, marketing_data, monitoring  # noqa: F401
     Base.metadata.create_all(bind=engine)

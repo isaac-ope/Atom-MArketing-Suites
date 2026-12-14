@@ -14,6 +14,7 @@ from app.api.marketing_intelligence import router as intelligence_router
 from app.core.config import validate_runtime
 from app.api.marketing_data import router as data_router
 from app.api.measurement import router as measurement_router
+from app.api.monitoring import router as monitoring_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -55,6 +56,7 @@ app.include_router(api_router)
 app.include_router(intelligence_router)
 app.include_router(data_router)
 app.include_router(measurement_router)
+app.include_router(monitoring_router)
 
 
 @app.on_event("startup")
