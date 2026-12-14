@@ -72,8 +72,16 @@ def execute(db,id):
         db.refresh(connection)
         if not connection.enabled or svc.digest({"secret":connection.secret,"endpoint":connection.endpoint})!=payload["connection_digest"]:
             return cancel("Publishing connection changed")
+    attachment=None
+    if p.kind=="social_post" and payload.get("media_id"):
+        try:asset,digest=svc.image_attachment(db,r.org_id,payload["media_id"])
+        except ValueError:return cancel("Approved image unavailable")
+        if connection.provider!="facebook_page" or digest!=payload.get("media_digest"):return cancel("Approved image changed")
+        attachment=(asset.content,asset.mime,payload.get("media_alt",""))
     try:
-        receipt=svc.send_email(contact,payload["steps"][r.step],r.id) if p.kind=="email_journey" else svc.publish_social(connection,payload["text"],r.id)
+        if p.kind=="email_journey":receipt=svc.send_email(contact,payload["steps"][r.step],r.id)
+        elif attachment:receipt=svc.publish_social(connection,payload["text"],r.id,attachment)
+        else:receipt=svc.publish_social(connection,payload["text"],r.id)
     except Exception:
         # Provider may have accepted it. Stop the sequence; never automatically retry.
         return finish(db,id,"uncertain",{"reason":"External acceptance unverified; reconcile manually"})

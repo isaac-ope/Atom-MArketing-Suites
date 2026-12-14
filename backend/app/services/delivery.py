@@ -2,7 +2,7 @@
 import hashlib,json,re,smtplib,ssl
 from email.message import EmailMessage
 from email.headerregistry import Address
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit,quote
 from typing import Literal
 from pydantic import Field,SecretStr,model_validator
 from app.core.config import settings
@@ -11,7 +11,7 @@ from app.services.lifecycle import unsubscribe_token
 from app.services import provider_data as pd
 
 class SocialConnect(Contract):
-    provider:Literal["facebook_page","mastodon"]
+    provider:Literal["facebook_page","mastodon","linkedin_page","x"]
     account_id:str=Field(pattern=r"^[0-9]{1,30}$")
     access_token:SecretStr=Field(min_length=1,max_length=8192)
 
@@ -43,6 +43,12 @@ class SocialPost(Contract):
     connection_id:Short
     text:str=Field(min_length=1,max_length=3000)
     delay_hours:int=Field(default=0,ge=0,le=168)
+    media_id:Short|None=None
+    media_alt:str|None=Field(default=None,max_length=1000)
+    @model_validator(mode="after")
+    def valid(self):
+        if bool(self.media_id)!=bool(self.media_alt):raise ValueError("Select an image with alternative text, or no image")
+        return self
 
 class Approval(Contract):
     fingerprint:str=Field(pattern=r"^[a-f0-9]{64}$")
@@ -60,10 +66,55 @@ def mastodon_endpoint():
         raise pd.ProviderError("Configure an approved HTTPS Mastodon instance")
     return value
 
+
+def linkedin_headers(headers):
+    version=settings.marketing_linkedin_api_version
+    if not re.fullmatch(r"20[0-9]{2}(0[1-9]|1[0-2])",version):raise pd.ProviderError("Configure a supported LinkedIn API version")
+    return {**headers,"LinkedIn-Version":version,"X-Restli-Protocol-Version":"2.0.0"}
+
+def linkedin_identity(c,headers,account):
+    urn="urn:li:organization:"+pd.digits(account)
+    # The role-assignee finder is scoped to the authenticated member.
+    for page in range(5):
+        data=pd.call(c,"GET","https://api.linkedin.com/rest/organizationAcls",headers=headers,
+                     params={"q":"roleAssignee","role":"ADMINISTRATOR","state":"APPROVED","start":page*100,"count":100})
+        rows=data.get("elements",[])
+        if any((x.get("organization") or x.get("organizationTarget"))==urn and x.get("role")=="ADMINISTRATOR" and x.get("state")=="APPROVED" for x in rows):
+            org=pd.call(c,"GET","https://api.linkedin.com/rest/organizations/"+account,headers=headers)
+            if str(org.get("id"))!=account:raise pd.ProviderError("LinkedIn organization mismatch")
+            return org.get("localizedName") or "LinkedIn organization "+account
+        if len(rows)<100:break
+    raise pd.ProviderError("Approved organization administrator role not confirmed")
+
+def x_identity(c,headers,account):
+    if not settings.marketing_x_publishing_enabled:raise pd.ProviderError("X publishing is not enabled")
+    data=pd.call(c,"GET","https://api.x.com/2/users/me",headers=headers).get("data",{})
+    if str(data.get("id"))!=account:raise pd.ProviderError("X account mismatch")
+    return data.get("username") or data.get("name") or account
+
+def available_providers():
+    result=["facebook_page","mastodon"]
+    if settings.marketing_linkedin_api_version:result.append("linkedin_page")
+    if settings.marketing_x_publishing_enabled:result.append("x")
+    return result
+
+def image_attachment(db,org,media_id):
+    from app.models.media import MediaJob
+    r=db.query(MediaJob).filter_by(id=media_id,org_id=org,kind="image",status="ready").first()
+    if not r or r.mime not in ("image/jpeg","image/png","image/gif") or not r.content or len(r.content)>10*1024*1024:
+        raise ValueError("Choose a ready JPEG, PNG or GIF image up to 10 MB")
+    return r,hashlib.sha256(r.content).hexdigest()
+
 def verify_connection(body):
     token=body.access_token.get_secret_value()
     headers={"Authorization":"Bearer "+token}
     with pd.client() as c:
+        if body.provider=="linkedin_page":
+            h=linkedin_headers(headers);name=linkedin_identity(c,h,body.account_id)
+            return str(name)[:160],"https://api.linkedin.com/rest/posts",pd.encrypt({"access_token":token})
+        if body.provider=="x":
+            name=x_identity(c,headers,body.account_id)
+            return str(name)[:160],"https://api.x.com/2/tweets",pd.encrypt({"access_token":token})
         if body.provider=="facebook_page":
             url=pd.meta_url("me")
             r=pd.call(c,"GET",url,headers=headers,params={"fields":"id,name"})
@@ -101,22 +152,51 @@ def send_email(contact,step,job_id):
         if refused:raise RuntimeError("Recipient refused")
     return {"state":"smtp_accepted","message_id":str(message["Message-ID"]),"delivery_confirmed":False}
 
-def publish_social(connection,text,job_id):
+def publish_social(connection,text,job_id,attachment=None):
     headers={"Authorization":"Bearer "+pd.decrypt(connection.secret)["access_token"]}
     with pd.client() as c:
+        if connection.provider=="linkedin_page":
+            if attachment or connection.endpoint!="https://api.linkedin.com/rest/posts":raise pd.ProviderError("Unsupported LinkedIn attachment or endpoint")
+            h=linkedin_headers(headers);linkedin_identity(c,h,connection.account_id)
+            urn="urn:li:organization:"+connection.account_id;receipt={}
+            pd.call(c,"POST",connection.endpoint,headers=h,payload={"author":urn,"commentary":text,"visibility":"PUBLIC",
+                "distribution":{"feedDistribution":"MAIN_FEED","targetEntities":[],"thirdPartyDistributionChannels":[]},
+                "lifecycleState":"PUBLISHED","isReshareDisabledByAuthor":False},receipt=receipt,allow_empty=True)
+            post_id=receipt.get("restli_id") or ""
+            if not re.fullmatch(r"urn:li:(share|ugcPost):[0-9]{1,30}",post_id):raise pd.ProviderError("LinkedIn post identifier unavailable")
+            verified=pd.call(c,"GET",connection.endpoint+"/"+quote(post_id,safe=""),headers=h,params={"viewContext":"AUTHOR"})
+            if verified.get("id")!=post_id or verified.get("author")!=urn or verified.get("lifecycleState")!="PUBLISHED":raise pd.ProviderError("LinkedIn publication not verified")
+            return {"state":"published_verified","provider_post_id":post_id}
+        if connection.provider=="x":
+            if attachment or connection.endpoint!="https://api.x.com/2/tweets":raise pd.ProviderError("Unsupported X attachment or endpoint")
+            x_identity(c,headers,connection.account_id)
+            created=pd.call(c,"POST",connection.endpoint,headers=headers,payload={"text":text})
+            post_id=pd.digits(str(created.get("data",{}).get("id","")))
+            verified=pd.call(c,"GET",connection.endpoint+"/"+post_id,headers=headers,params={"tweet.fields":"author_id"}).get("data",{})
+            if str(verified.get("id"))!=post_id or str(verified.get("author_id"))!=connection.account_id:raise pd.ProviderError("X publication not verified")
+            return {"state":"published_verified","provider_post_id":post_id}
         if connection.provider=="facebook_page":
             # Never trust a changed configured API version or account destination.
             endpoint=pd.meta_url(connection.account_id+"/feed")
             if endpoint!=connection.endpoint:raise pd.ProviderError("Reconnect changed provider")
             identity=pd.call(c,"GET",pd.meta_url("me"),headers=headers,params={"fields":"id"})
             if str(identity.get("id"))!=connection.account_id:raise pd.ProviderError("Account changed")
-            data=pd.call(c,"POST",endpoint,headers=headers,form={"message":text,"published":"true"})
-            post_id=data["id"]
+            if attachment:
+                content,mime,alt=attachment
+                photo=pd.call(c,"POST",pd.meta_url(connection.account_id+"/photos"),headers=headers,
+                    form={"caption":text,"published":"true","alt_text_custom":alt},
+                    files={"source":("image."+{"image/jpeg":"jpg","image/png":"png","image/gif":"gif"}[mime],content,mime)})
+                post_id=photo.get("post_id")
+                if not post_id:raise pd.ProviderError("Published photo post identifier unavailable")
+            else:
+                data=pd.call(c,"POST",endpoint,headers=headers,form={"message":text,"published":"true"})
+                post_id=data["id"]
             if not re.fullmatch(r"[0-9_]{1,100}",str(post_id)):raise pd.ProviderError("Invalid post identifier")
             verify=pd.call(c,"GET",pd.meta_url(str(post_id)),headers=headers,params={"fields":"id,from"})
             if str(verify.get("id"))!=str(post_id) or str(verify.get("from",{}).get("id"))!=connection.account_id:
                 raise pd.ProviderError("Post ownership not verified")
             return {"state":"published_verified","provider_post_id":str(post_id)}
+        if connection.provider!='mastodon' or attachment:raise pd.ProviderError('Unsupported publishing adapter or attachment')
         endpoint=mastodon_endpoint()
         if endpoint!=connection.endpoint:raise pd.ProviderError("Reconnect changed instance")
         identity=pd.call(c,"GET",endpoint+"/api/v1/accounts/verify_credentials",headers=headers)

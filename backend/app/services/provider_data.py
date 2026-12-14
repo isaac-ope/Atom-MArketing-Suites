@@ -41,17 +41,18 @@ def client():
     return httpx.Client(timeout=httpx.Timeout(25.0, connect=5.0), follow_redirects=False, trust_env=False)
 
 
-def call(c, method, url, *, headers=None, params=None, payload=None, form=None, receipt=None):
+def call(c, method, url, *, headers=None, params=None, payload=None, form=None, receipt=None, files=None, allow_empty=False):
     with dependency_span(provider_name(url),method):
-        return _call(c,method,url,headers=headers,params=params,payload=payload,form=form,receipt=receipt)
+        return _call(c,method,url,headers=headers,params=params,payload=payload,form=form,receipt=receipt,files=files,allow_empty=allow_empty)
 
-def _call(c, method, url, *, headers=None, params=None, payload=None, form=None, receipt=None):
+def _call(c, method, url, *, headers=None, params=None, payload=None, form=None, receipt=None, files=None, allow_empty=False):
     try:
-        with c.stream(method, url, headers=headers, params=params, json=payload, data=form) as res:
+        with c.stream(method, url, headers=headers, params=params, json=payload, data=form, **({'files':files} if files else {})) as res:
             from opentelemetry import trace
             trace.get_current_span().set_attribute('http.response.status_code',res.status_code)
             if receipt is not None:
                 receipt.update(http_status=res.status_code, request_id=res.headers.get('request-id') or res.headers.get('x-fb-trace-id'))
+                if allow_empty:receipt['restli_id']=res.headers.get('x-restli-id')
             if not 200 <= res.status_code < 300:
                 raise ProviderError(f"Provider request failed (HTTP {res.status_code})")
             buffer = bytearray()
@@ -59,6 +60,7 @@ def _call(c, method, url, *, headers=None, params=None, payload=None, form=None,
                 if len(buffer) + len(chunk) > MAX_BYTES:
                     raise ProviderError("Provider response too large; use a shorter range")
                 buffer.extend(chunk)
+            if allow_empty and not buffer:return {}
             return json.loads(buffer)
     except ProviderError:
         raise

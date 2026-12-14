@@ -29,7 +29,7 @@ def connection_view(r):
 @router.get("/capabilities")
 def capabilities(request:Request,db:Session=Depends(get_db)):
     m=current_member(request,db)
-    return {"dispatch_enabled":svc.gate(m.org_id),"smtp_configured":svc.smtp_ready(),"providers":["facebook_page","mastodon"]}
+    return {"dispatch_enabled":svc.gate(m.org_id),"smtp_configured":svc.smtp_ready(),"providers":svc.available_providers(),"media_providers":["facebook_page"],"text_limit_by_provider":{"x":280,"linkedin_page":3000,"mastodon":500,"facebook_page":3000}}
 
 @router.get("/connections")
 def connections(request:Request,db:Session=Depends(get_db)):
@@ -84,7 +84,14 @@ def social(body:svc.SocialPost,request:Request,db:Session=Depends(get_db)):
     m=admin(request,db);d,revision=checked_draft(db,m,body.draft_id,body.draft_revision,"social_post",[body.text])
     c=owned(db,SocialConnection,m.org_id,body.connection_id)
     if not c.enabled:raise HTTPException(409,"Publishing connection disabled")
-    return create_plan(db,m,"social_post",d.title,{**body.model_dump(),"brand_revision":revision,
+    maxlen={"x":280,"mastodon":500,"linkedin_page":3000,"facebook_page":3000}.get(c.provider,0)
+    if not maxlen or len(body.text)>maxlen:raise HTTPException(422,"Post exceeds the supported provider text length")
+    attachment_digest=None
+    if body.media_id:
+        if c.provider!="facebook_page":raise HTTPException(422,"Only Facebook Page image attachment is implemented")
+        try:_,attachment_digest=svc.image_attachment(db,m.org_id,body.media_id)
+        except ValueError as exc:raise HTTPException(422,str(exc)) from None
+    return create_plan(db,m,"social_post",d.title,{**body.model_dump(),"brand_revision":revision,"media_digest":attachment_digest,
         "connection_digest":svc.digest({"secret":c.secret,"endpoint":c.endpoint})})
 
 @router.get("/plans")
@@ -109,6 +116,10 @@ def review(id:str,body:svc.Approval,request:Request,db:Session=Depends(get_db)):
     _,rev=checked_draft(db,m,p["draft_id"],p["draft_revision"],"email_sequence" if r.kind=="email_journey" else "social_post",
                         [s["subject"]+" "+s["body"] for s in p["steps"]] if r.kind=="email_journey" else [p["text"]])
     if rev!=p["brand_revision"]:raise HTTPException(409,"Brand revision changed")
+    if r.kind=="social_post" and p.get("media_id"):
+        try:_,digest=svc.image_attachment(db,m.org_id,p["media_id"])
+        except ValueError:raise HTTPException(409,"Approved image unavailable") from None
+        if digest!=p.get("media_digest"):raise HTTPException(409,"Image changed; prepare another plan")
     changed=db.execute(update(DeliveryPlan).where(DeliveryPlan.id==id,DeliveryPlan.org_id==m.org_id,
         DeliveryPlan.status=="pending_review").values(status="approved",reviewed_by=m.id,approved_at=now),
         execution_options={"synchronize_session":False})

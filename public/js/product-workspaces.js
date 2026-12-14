@@ -277,12 +277,12 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
   }
 
   async function delivery(host){
-    const [caps,drafts,contacts,connections,plans,jobs]=await Promise.all([api('/api/delivery/capabilities'),api('/api/growth/drafts?limit=100'),api('/api/lifecycle/contacts?limit=200&permission=confirmed'),api('/api/delivery/connections'),api('/api/delivery/plans'),api('/api/delivery/jobs?limit=200')]);if(!host.isConnected)return;
+    const [caps,drafts,contacts,connections,plans,jobs,media]=await Promise.all([api('/api/delivery/capabilities'),api('/api/growth/drafts?limit=100'),api('/api/lifecycle/contacts?limit=200&permission=confirmed'),api('/api/delivery/connections'),api('/api/delivery/plans'),api('/api/delivery/jobs?limit=200'),api('/api/media/jobs')]);if(!host.isConnected)return;
     const shell=e('div',null,'record-workspace'),head=e('div',null,'record-workspace-head'),title=e('div'),actions=e('div',null,'record-row-actions');
     title.append(e('h2','Publishing workspace'),e('p','Prepare content, review delivery and track actual dispatch outcomes.','t-meta'));
     const createPost=action('New social post',()=>social(),'btn btn-primary'),createJourney=action('New email journey',()=>journey(),'btn btn-secondary');
     createPost.hidden=createJourney.hidden=!admin();actions.append(createJourney,createPost);head.append(title,actions);
-    const statusBar=e('div',null,'provider-status-row');statusBar.append(pill(caps.dispatch_enabled?'Dispatch enabled':'Dispatch disabled',caps.dispatch_enabled?'positive':''),pill(caps.smtp_configured?'SMTP configured':'SMTP not configured'),e('span','Native social: Facebook Pages and Mastodon · text only','t-meta'));
+    const statusBar=e('div',null,'provider-status-row');statusBar.append(pill(caps.dispatch_enabled?'Dispatch enabled':'Dispatch disabled',caps.dispatch_enabled?'positive':''),pill(caps.smtp_configured?'SMTP configured':'SMTP not configured'),e('span','Native social: '+caps.providers.map(human).join(', ')+' · Facebook Page images supported','t-meta'));
     const statGrid=e('div',null,'record-stat-grid');
     for(const [label,value] of [['Plans awaiting review',plans.items.filter(x=>x.status==='pending_review').length],['Queued jobs',jobs.items.filter(x=>x.status==='queued').length],['Accepted jobs',jobs.items.filter(x=>x.status==='accepted').length],['Uncertain jobs',jobs.items.filter(x=>x.status==='uncertain').length]]){
       const c=e('div',null,'card record-stat');c.append(e('span',label+' (recent)','t-meta'),e('strong',String(value),'record-stat-value'));statGrid.append(c);
@@ -305,15 +305,20 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
     function social(){
       const posts=approved('social_post');
       if(!posts.length)return missing('Create social content first','A current approved social draft is required before making a publishing plan.','drafts','Open content studio');
-      if(!enabled.length){modal(host,'Connect a publishing account','Verify a Facebook Page or Mastodon account before preparing a social post.',(body,d)=>body.append(action('Connect account',()=>{d.close();account();},'btn btn-primary')));return;}
+      if(!enabled.length){modal(host,'Connect a publishing account','Verify a configured publishing account before preparing a social post.',(body,d)=>body.append(action('Connect account',()=>{d.close();account();},'btn btn-primary')));return;}
       modalForm(host,'New social post','This creates a review plan, not an immediate external post.',form=>{
         const draft=field(form,'Approved content','social-draft',{options:options(posts,x=>x.title)}),connection=field(form,'Publishing account','social-connection',{options:options(enabled,x=>x.name+' · '+human(x.provider))}),text=field(form,'Post text','social-text',{multiline:true,maxLength:3000,rows:6}),delay=field(form,'Hours after approval','social-delay',{type:'number',min:0,max:168,value:0});
-        const preview=e('div',null,'social-preview'),identity=e('div',null,'record-identity'),avatar=e('span','A','record-avatar'),who=e('strong','Choose account'),copy=e('p','Your post preview','social-preview-text'),count=e('span','0 characters','t-meta');identity.append(avatar,who);preview.append(e('div','Post preview','eyebrow'),identity,copy,count);form.append(preview);
-        function update(){const acct=byAccount.get(connection.value);who.textContent=acct?.name||'Choose account';avatar.textContent=(acct?.name||'A').slice(0,2).toUpperCase();copy.textContent=text.value||'Your post preview';count.textContent=text.value.length+' / 3000 characters';}
-        text.oninput=update;connection.onchange=update;let request=0;
+        const images=media.items.filter(x=>x.kind==='image'&&x.status==='ready'&&['image/jpeg','image/png','image/gif'].includes(x.mime)&&x.size<=10*1024*1024);
+        const asset=field(form,'Attach approved image (Facebook Pages)','social-media',{options:[['','No image'],...images.map(x=>[x.id,x.prompt.slice(0,80)])],required:false}),alt=field(form,'Image description','social-media-alt',{required:false,maxLength:1000});
+        const preview=e('div',null,'social-preview'),identity=e('div',null,'record-identity'),avatar=e('span','A','record-avatar'),who=e('strong','Choose account'),copy=e('p','Your post preview','social-preview-text'),count=e('span','0 characters','t-meta');identity.append(avatar,who);const photo=e('img',null,'social-preview-image');photo.hidden=true;photo.alt='Selected private image';preview.append(e('div','Post preview','eyebrow'),identity,copy,photo,count);form.append(preview);
+        let imageURL=null,previewSerial=0;
+        const dialog=form.closest('dialog');dialog?.addEventListener('close',()=>{if(imageURL)URL.revokeObjectURL(imageURL);});
+        asset.onchange=async()=>{const serial=++previewSerial;if(imageURL){URL.revokeObjectURL(imageURL);imageURL=null;}photo.hidden=true;alt.required=Boolean(asset.value);if(!asset.value)return;try{const blob=await api('/api/media/jobs/'+id(asset.value)+'/content','GET',undefined,{responseType:'blob'});if(serial!==previewSerial||!form.isConnected)return;imageURL=URL.createObjectURL(blob);photo.src=imageURL;photo.hidden=false;}catch(err){window.AtomUI?.toast(err.message);}};
+        function update(){const acct=byAccount.get(connection.value);who.textContent=acct?.name||'Choose account';avatar.textContent=(acct?.name||'A').slice(0,2).toUpperCase();copy.textContent=text.value||'Your post preview';const max=caps.text_limit_by_provider?.[acct?.provider]||3000;text.maxLength=max;count.textContent=text.value.length+' / '+max+' characters';const canAttach=(caps.media_providers||[]).includes(acct?.provider);asset.disabled=!canAttach;alt.disabled=!canAttach;if(!canAttach&&asset.value){asset.value='';asset.onchange();}alt.required=canAttach&&Boolean(asset.value);}
+        text.oninput=update;connection.onchange=update;update();let request=0;
         draft.onchange=async()=>{const key=++request;if(!draft.value)return;try{const d=await api('/api/growth/drafts/'+id(draft.value));if(key!==request||!form.isConnected)return;text.value=[d.content.headline,...d.content.sections.filter(s=>s.label==='Post body').map(s=>s.text),d.content.cta,d.content.destination].filter(Boolean).join('\n\n').slice(0,3000);update();}catch(err){window.AtomUI?.toast(err.message);}};
-        return {draft,connection,text,delay};
-      },v=>{const d=posts.find(x=>x.id===v.draft.value);if(!d)throw Error('Select approved content');return api('/api/delivery/social','POST',{draft_id:d.id,draft_revision:d.revision,connection_id:v.connection.value,text:v.text.value,delay_hours:Number(v.delay.value)});},'Create review plan',()=>draw());
+        return {draft,connection,text,delay,asset,alt};
+      },v=>{const d=posts.find(x=>x.id===v.draft.value);if(!d)throw Error('Select approved content');return api('/api/delivery/social','POST',{draft_id:d.id,draft_revision:d.revision,connection_id:v.connection.value,text:v.text.value,delay_hours:Number(v.delay.value),media_id:v.asset.disabled?null:v.asset.value||null,media_alt:v.asset.disabled||!v.asset.value?null:v.alt.value});},'Create review plan',()=>draw());
     }
     function journey(){
       const emails=approved('email_sequence');
@@ -340,7 +345,7 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
       modal(host,p.title,p.kind==='social_post'?'Exact social content and publishing receipt.':'Exact message steps and approval state.',(body,d)=>{
         const payload=p.payload||{};body.append(pill(planState(p)));
         if(p.kind==='social_post'){
-          body.append(e('p',byAccount.get(payload.connection_id)?.name||'Publishing account','t-meta'),e('p',payload.text||'','social-preview-text'),e('p','Delay after approval: '+payload.delay_hours+' hours','t-meta'));
+          body.append(e('p',byAccount.get(payload.connection_id)?.name||'Publishing account','t-meta'),e('p',payload.text||'','social-preview-text'),e('p','Delay after approval: '+payload.delay_hours+' hours','t-meta'));if(payload.media_id){const pic=e('img',null,'social-preview-image');pic.alt=payload.media_alt||'Approved image';body.append(e('p','Approved image · '+(payload.media_alt||''),'t-meta'),pic);let url;d.addEventListener('close',()=>{if(url)URL.revokeObjectURL(url);});api('/api/media/jobs/'+id(payload.media_id)+'/content','GET',undefined,{responseType:'blob'}).then(blob=>{if(d.isConnected){url=URL.createObjectURL(blob);pic.src=url;}}).catch(()=>pic.replaceWith(e('p','Approved image unavailable','field-error')));}
         }else{
           body.append(e('p',(payload.contact_ids?.length||0)+' selected recipients','t-meta'));
           for(const [i,s] of (payload.steps||[]).entries()){const box=e('section',null,'journey-step');box.append(e('p','Step '+(i+1)+' · '+s.delay_hours+' hours after approval','t-meta'),e('h3',s.subject),e('p',s.body,'social-preview-text'));body.append(box);}

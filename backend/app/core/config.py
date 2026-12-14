@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     marketing_smtp_from: str = ""
     marketing_sender_address: str = ""
     marketing_mastodon_base_url: str = ""
+    marketing_linkedin_api_version: str = ""
+    marketing_x_publishing_enabled: bool = False
     marketing_comfy_base_url: str = ""
     marketing_comfy_api_key: str = ""
     marketing_comfy_workflows: str = ""
