@@ -28,9 +28,9 @@ class ConversationTests(OSFixture):
         self.assertEqual(thread['thread']['active_turn'],None)
         self.login('reviewer','a');self.assertEqual(c.get(path).status_code,404)
         self.assertEqual(c.get('/api/conversations').json()['items'],[])
-        self.login('other','b');self.assertEqual(c.delete(path).status_code,404)
+        self.login('other','b');self.assertEqual(c.request('DELETE',path,json={}).status_code,404)
         self.login();self.assertEqual(c.put(path,json={'title':'Renamed'}).json()['title'],'Renamed')
-        self.assertEqual(c.delete(path).status_code,200);self.assertEqual(c.get(path).status_code,404)
+        self.assertEqual(c.request('DELETE',path,json={}).status_code,200);self.assertEqual(c.get(path).status_code,404)
 
     def test_actual_stream_chunks_are_persisted_only_after_success(self):
         c=self.client;t=c.post('/api/conversations',json={}).json();path='/api/conversations/'+t['id']
@@ -120,10 +120,10 @@ class ReportsAndAssetsTests(OSFixture):
             db.add(DeliveryJob(id='social-job',org_id='a',plan_id='post-plan',recipient_key='social',step=0,due_at=1,status='accepted',receipt={'state':'published_verified','provider_post_id':'42'}));db.commit()
         path='/api/delivery/jobs/social-job/performance'
         with patch.object(settings,'marketing_x_publishing_enabled',True),patch.object(pd,'decrypt',return_value={'access_token':'test'}),patch.object(pd,'call',side_effect=[{'data':{'id':'123','username':'account'}},{'data':{'id':'42','author_id':'123','public_metrics':{'like_count':8,'impression_count':100}}}]):
-            r=self.client.post(path);self.assertEqual(r.status_code,201,r.text)
+            r=self.client.post(path,json={});self.assertEqual(r.status_code,201,r.text)
             self.assertEqual(r.json()['report']['metrics']['like_count'],8);self.assertIsNone(r.json()['report']['metrics']['reply_count'])
         self.assertEqual(len(self.client.get('/api/delivery/performance').json()['items']),1)
-        self.login('other','b');self.assertEqual(self.client.post(path).status_code,404);self.assertEqual(self.client.get('/api/delivery/performance').json()['items'],[])
+        self.login('other','b');self.assertEqual(self.client.post(path,json={}).status_code,404);self.assertEqual(self.client.get('/api/delivery/performance').json()['items'],[])
 
     def test_connector_metadata_allowlist_and_handoff(self):
         c=self.client

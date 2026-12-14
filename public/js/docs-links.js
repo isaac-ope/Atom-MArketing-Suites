@@ -9,7 +9,9 @@
     'ai-agent':'assistant','website-scan':'website-scan'
   });
   const cards=Object.freeze({
-    'Connect advertising data':'advertising-data#connect','Verified connections':'advertising-data#sync',
+    'Connect advertising data':'advertising-data#connect','Verified connections':'advertising-data#health',
+    'Campaign performance':'advertising#manager','Campaign plans':'advertising#manager','Content studio':'content#visual-editor','Private creative gallery':'media#gallery',
+    'Marketing connectors':'integrations#authorization','Connector results':'integrations#atom-connect','Saved measurement reports':'measurement#saved-reports','Social performance':'delivery#social-performance',
     'Scheduled monitoring':'monitoring#schedule','Monitoring runs':'monitoring#status',
     'Brand context':'brand#save-brand','Create a draft':'content#create-draft','Draft library':'content#review',
     'Generate creative media':'media#generate','Generated assets':'media#failed-jobs',
