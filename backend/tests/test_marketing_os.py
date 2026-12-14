@@ -60,6 +60,20 @@ class OSFixture(unittest.TestCase):
         r=self.client.post("/api/lifecycle/contacts/"+c["id"]+"/consent",json={"expected_revision":c["revision"],"decision":"confirmed","evidence":"Documented permission for test email"});self.assertEqual(r.status_code,200,r.text);return r.json()
 
 class LifecycleTests(OSFixture):
+    def test_contact_table_search_counts_and_tenant_scope(self):
+        first=self.confirm(self.contact())
+        other=self.client.post("/api/lifecycle/contacts",json={"email":"someone@example.com","name":"Someone"}).json()
+        edit={"expected_revision":first["revision"],"name":"Lead","stage":"qualified","tags":["test"]}
+        self.assertEqual(self.client.put("/api/lifecycle/contacts/"+first["id"],json=edit).status_code,200)
+        q=self.client.get("/api/lifecycle/contacts",params={"search":"LEAD","stage":"qualified","permission":"confirmed","limit":1}).json()
+        self.assertEqual(q["total"],1);self.assertEqual(q["workspace_total"],2)
+        self.assertEqual(q["counts"],{"lead":1,"qualified":1});self.assertEqual(q["items"][0]["id"],first["id"])
+        self.assertEqual(self.client.get("/api/lifecycle/contacts",params={"search":"%"}).json()["total"],0)
+        self.assertEqual(self.client.get("/api/lifecycle/contacts",params={"offset":1,"limit":1}).json()["total"],2)
+        self.login("other","b")
+        self.assertEqual(self.client.get("/api/lifecycle/contacts").json()["workspace_total"],0)
+        self.assertEqual(self.client.get("/api/lifecycle/contacts/"+other["id"]).status_code,404)
+
     def test_publish_lead_dedupe_and_unsubscribe(self):
         draft=self.draft("landing_page")
         body={"draft_id":draft["id"],"expected_revision":draft["revision"],"privacy_url":"https://example.com/privacy"}

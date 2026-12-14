@@ -4,7 +4,7 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
   const human=x=>String(x||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
   const stages=['lead','qualified','opportunity','customer','lost'];
   const stageName=x=>human(x);
-  const permissionName=x=>({none:'Not subscribed',confirmed:'Subscribed',withdrawn:'Withdrawn'}[x]||human(x));
+  const permissionName=x=>({none:'Not subscribed',pending:'Pending confirmation',confirmed:'Subscribed',withdrawn:'Withdrawn'}[x]||human(x));
   function pill(text,state=''){return e('span',text,'record-pill '+state);}
   function action(label,callback,cls='btn btn-secondary btn-sm'){
     const b=e('button',label,cls);b.type='button';b.onclick=callback;return b;
@@ -58,7 +58,7 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
     const stats=e('div',null,'record-stat-grid'),filters=e('div',null,'record-toolbar'),segments=e('div',null,'record-segments'),controls=e('div',null,'record-filter-controls');
     const search=e('input',null,'input record-search');search.type='search';search.placeholder='Search name or email';search.setAttribute('aria-label','Search contacts');search.maxLength=160;
     const permission=e('select',null,'input');permission.setAttribute('aria-label','Filter marketing permission');
-    for(const [v,t] of [['','All permissions'],['confirmed','Subscribed'],['none','Not subscribed'],['withdrawn','Withdrawn']]){const o=e('option',t);o.value=v;permission.append(o);}
+    for(const [v,t] of [['','All permissions'],['confirmed','Subscribed'],['none','Not subscribed'],['pending','Pending confirmation'],['withdrawn','Withdrawn']]){const o=e('option',t);o.value=v;permission.append(o);}
     const result=e('div',null,'record-results'),notice=e('p',null,'field-help'),pager=e('div',null,'record-pagination'),info=e('span','','t-meta');
     const previous=action('Previous',()=>{offset=Math.max(0,offset-limit);load();}),next=action('Next',()=>{offset+=limit;load();});
     pager.append(info,previous,next);controls.append(search,permission);filters.append(segments,controls);

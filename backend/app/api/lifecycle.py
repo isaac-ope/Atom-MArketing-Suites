@@ -38,7 +38,7 @@ def consent_event(db,contact,decision,evidence,actor,now):
 @router.get("/contacts")
 def contacts(request:Request,limit:int=Query(100,ge=1,le=200),offset:int=Query(0,ge=0),
              search:str=Query("",max_length=160),stage:svc.Stage|None=None,
-             permission:str|None=Query(None,pattern="^(none|confirmed|withdrawn)$"),db:Session=Depends(get_db)):
+             permission:str|None=Query(None,pattern="^(none|pending|confirmed|withdrawn)$"),db:Session=Depends(get_db)):
     m=current_member(request,db)
     base=db.query(Contact).filter_by(org_id=m.org_id)
     counts={name:int(count) for name,count in base.with_entities(Contact.stage,func.count()).group_by(Contact.stage).all()}
