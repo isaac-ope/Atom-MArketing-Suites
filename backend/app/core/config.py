@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     google_ads_api_version: str = "v26"
     meta_ads_api_version: str = ""
     marketing_worker_enabled: bool = False
+    marketing_model_base_url: str = ""
+    marketing_model_name: str = ""
+    marketing_model_api_key: str = ""
+    marketing_model_brand_context: bool = False
     allow_campaign_pause: bool = False
 
     class Config:
