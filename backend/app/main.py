@@ -17,6 +17,7 @@ from app.api.measurement import router as measurement_router
 from app.api.monitoring import router as monitoring_router
 from app.api.execution import router as execution_router
 from app.api.growth import router as growth_router
+from app.api.local_auth import router as local_auth_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -61,6 +62,7 @@ app.include_router(measurement_router)
 app.include_router(monitoring_router)
 app.include_router(execution_router)
 app.include_router(growth_router)
+app.include_router(local_auth_router)
 
 
 @app.on_event("startup")
@@ -68,7 +70,7 @@ async def startup():
     """Initialize database and seed on startup."""
     validate_runtime()
     init_db()
-    if settings.debug:
+    if settings.debug and settings.auth_mode == 'crowther_sso':
         db = SessionLocal()
         try:
             seed_database(db)
@@ -78,5 +80,5 @@ async def startup():
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "app": settings.app_name, "version": "0.2.0", "demo_login_enabled": settings.debug}
+    return {"status": "ok", "app": settings.app_name, "version": "0.2.0", "demo_login_enabled": settings.debug and settings.auth_mode == "crowther_sso", "auth_mode": settings.auth_mode}
 

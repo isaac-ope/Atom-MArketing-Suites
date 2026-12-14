@@ -42,7 +42,13 @@ def current_member(request: Request, db: Session):
     if not isinstance(claims, dict) or not claims.get("user_id") or not claims.get("org_id"):
         raise HTTPException(401, "Valid organisation session required")
     org_id = claims["org_id"]
-    if not settings.debug and org_id == "org-demo-001":
+    if settings.auth_mode == "local":
+        from app.core.local_auth import valid_session
+        if not valid_session(db, claims):
+            raise HTTPException(401, "Local session expired or revoked")
+    elif claims.get("local_sid"):
+        raise HTTPException(401, "Local authentication is not enabled")
+    if (not settings.debug or settings.auth_mode == "local") and org_id == "org-demo-001":
         raise HTTPException(403, "Demo workspace is disabled")
     user = db.query(User).filter(User.id == claims["user_id"], User.org_id == org_id).first()
     if not user or not db.get(Organization, org_id):

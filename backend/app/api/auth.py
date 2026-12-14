@@ -19,6 +19,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.get("/login")
 async def login(request: Request):
     """Redirect user to Crowther SSO sign-in."""
+    if settings.auth_mode != 'crowther_sso':
+        raise HTTPException(404, 'Crowther SSO is not enabled')
     verifier, challenge = make_pkce_pair()
     state = make_state()
     nonce = secrets.token_urlsafe(16)
@@ -35,6 +37,8 @@ async def login(request: Request):
 async def callback(request: Request, code: str = "", state: str = "", error: str = "",
                    db: Session = Depends(get_db)):
     """Handle SSO callback."""
+    if settings.auth_mode != 'crowther_sso':
+        raise HTTPException(404, 'Crowther SSO is not enabled')
     if error:
         raise HTTPException(400, f"SSO error: {error}")
 
@@ -115,8 +119,8 @@ async def get_me(request: Request):
 @router.get("/dev-login")
 async def dev_login(request: Request, db: Session = Depends(get_db)):
     """Development login — creates a session without SSO. Only in debug mode."""
-    if not settings.debug:
-        raise HTTPException(404, "Not available in production")
+    if not settings.debug or settings.auth_mode != 'crowther_sso':
+        raise HTTPException(404, "Development login is not enabled")
     from app.mock_data.seed import SAMPLE_ORG_ID, SAMPLE_USER_ID
     from app.models.user import User, Organization
     existing = db.query(User).filter(User.id == SAMPLE_USER_ID).first()
@@ -148,7 +152,13 @@ async def dev_login(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/logout")
-async def logout(request: Request):
+async def logout(request: Request, db: Session = Depends(get_db)):
+    from app.api.marketing_intelligence import check_write_origin
+    from app.core.local_auth import revoke_session
+    check_write_origin(request)
+    claims = read_session_cookie(request.cookies.get("session", "")) or {}
+    if isinstance(claims, dict) and claims.get("local_sid"):
+        revoke_session(db, claims["local_sid"])
     response = JSONResponse({"ok": True})
-    response.delete_cookie("session", path="/")
+    response.delete_cookie("session", path="/", httponly=True, secure=not settings.debug, samesite="lax")
     return response
