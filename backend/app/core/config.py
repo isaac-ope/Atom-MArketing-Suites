@@ -49,6 +49,15 @@ class Settings(BaseSettings):
     marketing_visibility_probes_enabled: bool = False
     allow_campaign_pause: bool = False
     marketing_public_pages_enabled: bool = False
+    marketing_delivery_enabled: bool = False
+    marketing_delivery_orgs: str = ""
+    marketing_smtp_host: str = ""
+    marketing_smtp_port: int = 465
+    marketing_smtp_username: str = ""
+    marketing_smtp_password: str = ""
+    marketing_smtp_from: str = ""
+    marketing_sender_address: str = ""
+    marketing_mastodon_base_url: str = ""
 
     class Config:
         env_file = ".env"

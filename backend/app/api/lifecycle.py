@@ -147,8 +147,10 @@ async def lead(slug:str,request:Request,db:Session=Depends(get_db)):
     r=public_page(db,slug);now=int(time.time())
     if request.headers.get("content-type","").split(";")[0]!="application/x-www-form-urlencoded":
         raise HTTPException(415,"Form required")
-    raw=await request.body()
-    if len(raw)>8192:raise HTTPException(413,"Form too large")
+    raw=bytearray()
+    async for chunk in request.stream():
+        if len(raw)+len(chunk)>8192:raise HTTPException(413,"Form too large")
+        raw.extend(chunk)
     from urllib.parse import parse_qs
     try:
         fields=parse_qs(raw.decode("utf-8"),max_num_fields=10,keep_blank_values=True)
