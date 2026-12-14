@@ -96,6 +96,8 @@ def run(db,id):
                     emit("agent.step_failed",level=logging.WARNING,kind="agent",entity_id=checkpoint.id,error_type=type(exc).__name__)
                 db.refresh(r)
                 if r.status!="running":db.rollback();return
+                if int(time.time())>r.lease_until:
+                    terminal(db,r,'interrupted',int(time.time()));return
                 db.execute(update(AgentCheckpoint).where(AgentCheckpoint.id==checkpoint.id,AgentCheckpoint.status=="running")
                     .values(status=status,result=result,finished_at=int(time.time())),execution_options={"synchronize_session":False})
                 record_transition(db,r.org_id,"agent",checkpoint.id,status);db.commit()

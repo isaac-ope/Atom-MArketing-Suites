@@ -16,6 +16,11 @@ class Settings(BaseSettings):
 
     # Database
     database_url: str = "sqlite:///./atom_marketing.db"
+    marketing_db_host: str = ""
+    marketing_db_port: int = 5432
+    marketing_db_user: str = "atom"
+    marketing_db_password: str = ""
+    marketing_db_name: str = "atom_marketing"
     # Override with env DATABASE_URL for PostgreSQL:
     # "postgresql://user:pass@localhost:5432/atom_marketing"
     # For PostgreSQL switch: "postgresql://user:pass@localhost:5432/atom_marketing"
@@ -93,6 +98,8 @@ def validate_runtime():
     secret = settings.session_secret_key
     if len(secret) < 32 or secret.startswith(("dev-", "change-", "change_")):
         raise RuntimeError("Production requires a unique random SESSION_SECRET_KEY of at least 32 characters")
+    if settings.marketing_db_host and (len(settings.marketing_db_password)<16 or settings.marketing_db_password in ("atom","password")):
+        raise RuntimeError("Production database password must be unique and strong")
     if not settings.frontend_url.startswith("https://"):
         raise RuntimeError("Production requires an HTTPS FRONTEND_URL")
     if settings.auth_mode == 'crowther_sso' and (not settings.sso_client_id or not settings.sso_client_secret):

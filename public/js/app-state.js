@@ -49,37 +49,25 @@
   ];
 
   const SEARCH_INDEX = [
-    { title: 'Overview / Dashboard', sub: 'Command centre & KPIs', page: 'dashboard', type: 'Module' },
-    { title: 'AI Marketing Agent', sub: 'Ask Atom, approvals & tasks', page: 'ai-agent', type: 'Module' },
-    { title: 'Growth workspace', sub: 'Brand, content, visibility and campaign tracking', page: 'growth-workspace', type: 'Module' },
-    { title: 'Google Ads', sub: 'Search & Shopping campaigns', page: 'ads-google', type: 'Advertising' },
-    { title: 'Meta Ads', sub: 'Facebook & Instagram paid ads', page: 'ads-meta', type: 'Advertising' },
-    { title: 'TikTok Ads', sub: 'Short-form video campaigns', page: 'ads-tiktok', type: 'Advertising' },
-    { title: 'LinkedIn Ads', sub: 'B2B Sponsored Content & InMail', page: 'ads-linkedin', type: 'Advertising' },
-    { title: 'Content Studio', sub: 'AI social post generator & editor', page: 'social-studio', type: 'Social' },
-    { title: 'Content Calendar', sub: 'Monthly & weekly schedule', page: 'social-calendar', type: 'Social' },
-    { title: 'Scheduled Posts', sub: 'Upcoming social queue', page: 'social-scheduled', type: 'Social' },
-    { title: 'Published Posts', sub: 'Live posts & engagement', page: 'social-published', type: 'Social' },
-    { title: 'Social Analytics', sub: 'Reach, followers & engagement', page: 'social-analytics', type: 'Social' },
-    { title: 'SEO Overview', sub: 'Organic traffic & site health', page: 'seo-overview', type: 'SEO' },
-    { title: 'Website Audit', sub: 'Crawl issues & recommendations', page: 'seo-audit', type: 'SEO' },
-    { title: 'Keyword Research', sub: 'Volume, difficulty & opportunities', page: 'seo-keywords', type: 'SEO' },
-    { title: 'Rank Tracking', sub: 'SERP positions over time', page: 'seo-rankings', type: 'SEO' },
-    { title: 'Competitor Analysis', sub: 'Compare organic visibility', page: 'seo-competitors', type: 'SEO' },
-    { title: 'Website Overview', sub: 'Connected site status & traffic', page: 'website-overview', type: 'Website' },
-    { title: 'Website Pages', sub: 'Homepage, blog, pricing pages', page: 'website-pages', type: 'Website' },
-    { title: 'Content Management', sub: 'Blog articles & page copy', page: 'website-content', type: 'Website' },
-    { title: 'Website Performance', sub: 'Core Web Vitals & uptime', page: 'website-performance', type: 'Website' },
-    { title: 'Website Scan', sub: '5-point Ryze-style diagnostic & revenue at risk', page: 'website-scan', type: 'Growth' },
-    { title: 'AI Search Monitoring', sub: 'ChatGPT, Gemini & Perplexity', page: 'ai-visibility', type: 'AI Visibility' },
-    { title: 'Brand Mentions', sub: 'Web & AI brand mentions', page: 'ai-brand', type: 'AI Visibility' },
-    { title: 'Competitor Visibility', sub: 'AI share-of-voice comparison', page: 'ai-competitors', type: 'AI Visibility' },
-    { title: 'Citation Tracking', sub: 'Sources cited by AI engines', page: 'ai-citations', type: 'AI Visibility' },
-    { title: 'Analytics & Reports', sub: 'Cross-channel reports & exports', page: 'analytics', type: 'Platform' },
-    { title: 'Automations', sub: 'Workflows, triggers & schedules', page: 'automations', type: 'Platform' },
-    { title: 'Integrations', sub: 'OAuth & platform connections', page: 'integrations', type: 'Platform' },
-    { title: 'Billing & Subscription', sub: 'Plan, usage & invoices', page: 'billing', type: 'Platform' },
-    { title: 'Settings', sub: 'Account, business & team', page: 'settings', type: 'Platform' }
+    {title:'Overview',sub:'Workspace activity and recorded advertising performance',page:'dashboard',type:'Workspace'},
+    {title:'AI Marketing Agent',sub:'Ask Atom, audits and recommendations',page:'ai-agent',type:'Workspace'},
+    {title:'Brand context',sub:'Positioning, voice and audience',page:'module:brand',type:'Create'},
+    {title:'Content & pages',sub:'Drafts, copy and landing page editor',page:'module:drafts',type:'Create'},
+    {title:'Media studio',sub:'Image and video generation',page:'module:media',type:'Create'},
+    {title:'Published pages',sub:'Hosting, lead capture and variants',page:'module:pages',type:'Convert'},
+    {title:'Contacts',sub:'CRM, consent and stages',page:'module:crm',type:'Convert'},
+    {title:'Delivery & journeys',sub:'Email, social publishing and approvals',page:'module:delivery',type:'Distribute'},
+    {title:'Advertising',sub:'Google and Meta campaign review, pause and budgets',page:'module:ads',type:'Distribute'},
+    {title:'Campaign links',sub:'UTM tracking',page:'module:tracking',type:'Distribute'},
+    {title:'Search & research',sub:'SEO, GA4, competitor and Crowther research',page:'module:research',type:'Discover'},
+    {title:'AI visibility',sub:'Observed brand mentions and citations',page:'module:visibility',type:'Discover'},
+    {title:'Measurement',sub:'Attribution, experiments, Bayesian MMM and budget scenarios',page:'module:measurement',type:'Measure'},
+    {title:'Monitoring & data',sub:'Provider connections, datasets and schedules',page:'module:operations',type:'Operate'},
+    {title:'Marketing agents',sub:'Read-only tools, workflows and runs',page:'module:agents',type:'Operate'},
+    {title:'Operations center',sub:'Trace IDs, request history, errors and worker status',page:'module:observability',type:'Operate'},
+    {title:'Atom Connect',sub:'Lease-bound authorized connector reads',page:'module:ecosystem',type:'Platform'},
+    {title:'Workspace settings',sub:'Instance configuration and account',page:'module:settings',type:'Platform'},
+    {title:'Website scan',sub:'Observed public HTML checks',page:'website-scan',type:'Discover'}
   ];
 
   const state = {
@@ -492,7 +480,7 @@
         btn.onclick = () => {
           results.classList.remove('open');
           input.value = '';
-          if (window.showPage) window.showPage(btn.dataset.searchPage);
+          if(btn.dataset.searchPage.startsWith('module:'))window.AtomGrowthSelect(btn.dataset.searchPage.slice(7));else if(window.showPage)window.showPage(btn.dataset.searchPage);
         };
       });
     }

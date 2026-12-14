@@ -50,12 +50,13 @@ def summary(request:Request,db:Session=Depends(get_db)):
 
 @router.get("/api/operations/events")
 def events(request:Request,limit:int=Query(50,ge=1,le=100),before:int|None=Query(None,ge=1),kind:str|None=None,
-           request_id:str|None=Query(None,max_length=32),entity_id:str|None=Query(None,max_length=100),db:Session=Depends(get_db)):
+           request_id:str|None=Query(None,max_length=32),entity_id:str|None=Query(None,max_length=100),trace_id:str|None=Query(None,max_length=32),db:Session=Depends(get_db)):
     m=admin(request,db);q=db.query(OperationEvent).filter_by(org_id=m.org_id)
     if before:q=q.filter(OperationEvent.created_at<before)
     if kind:q=q.filter(OperationEvent.entity_kind==kind)
     if request_id:q=q.filter(OperationEvent.request_id==request_id)
     if entity_id:q=q.filter(OperationEvent.entity_id==entity_id)
+    if trace_id:q=q.filter(OperationEvent.trace_id==trace_id)
     rows=q.order_by(OperationEvent.created_at.desc(),OperationEvent.id.desc()).limit(limit).all()
     return {"items":[{"id":r.id,"kind":r.entity_kind,"entity_id":r.entity_id,"outcome":r.outcome,"route":r.route,
         "method":r.method,"status_code":r.status_code,"elapsed_ms":r.elapsed_ms,"actor_id":r.actor_id,

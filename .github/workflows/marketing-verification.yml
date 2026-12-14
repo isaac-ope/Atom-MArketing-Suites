@@ -27,6 +27,7 @@ jobs:
       - run: |
           for file in public/js/*.js; do node --check "$file"; done
       - run: docker compose config --quiet
+      - run: docker compose -f docker-compose.yml -f docker-compose.observability.yml config --quiet
       - run: |
           echo "d806adcf84fd836d4deb8cb8a6be245e956594f134b98c425b0175966127fa49  public/tokens.css" | sha256sum --check
           echo "a279e0aa072b4560aaf701de72ad2fc6c4634c3235c6892300e2fdda13486670  public/logo/crowther-mark.svg" | sha256sum --check
@@ -59,3 +60,32 @@ jobs:
           name: growth-browser-screenshots
           path: browser-artifacts/
           if-no-files-found: ignore
+
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: atom_ci
+          POSTGRES_PASSWORD: atom_ci_password
+          POSTGRES_DB: atom_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U atom_ci -d atom_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEBUG: "true"
+      DATABASE_URL: postgresql://atom_ci:atom_ci_password@127.0.0.1:5432/atom_ci
+      MARKETING_TEST_PG_URL: postgresql://atom_ci:atom_ci_password@127.0.0.1:5432/atom_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: python -m unittest discover -s tests -v
+        working-directory: backend

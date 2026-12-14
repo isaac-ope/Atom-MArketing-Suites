@@ -40,7 +40,11 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-atom}:${POSTGRES_PASSWORD:-atom}@postgres:5432/${POSTGRES_DB:-atom_marketing}
+      - MARKETING_DB_HOST=postgres
+      - MARKETING_DB_PORT=5432
+      - MARKETING_DB_USER=${POSTGRES_USER:-atom}
+      - MARKETING_DB_PASSWORD=${POSTGRES_PASSWORD:-atom}
+      - MARKETING_DB_NAME=${POSTGRES_DB:-atom_marketing}
       - SESSION_SECRET_KEY=${SESSION_SECRET_KEY:-change-this-to-a-random-secret}
       - DEBUG=${DEBUG:-false}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}

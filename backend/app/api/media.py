@@ -7,6 +7,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from app.core.database import get_db
 from app.core.local_auth import consume_bucket
+from app.core.telemetry import record_transition
 from app.api.lifecycle import admin,owned
 from app.api.marketing_intelligence import current_member
 from app.models.media import MediaJob
@@ -45,17 +46,23 @@ def generate(body:svc.Generate,request:Request,db:Session=Depends(get_db)):
     r=MediaJob(org_id=m.org_id,kind=body.kind,prompt=body.prompt,request_key=body.request_key,
         fingerprint=digest,configuration_digest=svc.digest_config(base,obj),status="submitting",created_by=m.id,created_at=now)
     db.add(r)
-    try:db.commit()
+    try:
+        db.flush();record_transition(db,m.org_id,'media',r.id,'submitting',m.id);db.commit()
     except IntegrityError:db.rollback();raise HTTPException(409,"Duplicate generation request") from None
     try:
         r.provider_id=svc.submit(base,obj,body.prompt,r.id)
         r.status="queued";r.receipt={"provider":"ComfyUI","prompt_id":r.provider_id}
     except Exception:
         r.status="uncertain";r.receipt={"reason":"Submission not confirmed; do not replay automatically"}
+    record_transition(db,m.org_id,'media',r.id,r.status,m.id)
     db.commit();return view(r)
 @router.post("/jobs/{id}/refresh")
 def refresh(id:str,request:Request,db:Session=Depends(get_db)):
     m=admin(request,db);r=owned(db,MediaJob,m.org_id,id)
+    if r.status=='submitting' and r.created_at<int(time.time())-900:
+        changed=db.execute(update(MediaJob).where(MediaJob.id==id,MediaJob.org_id==m.org_id,MediaJob.status=='submitting').values(status='uncertain',receipt={'reason':'Submission interrupted; no automatic replay'}))
+        if changed.rowcount==1:record_transition(db,m.org_id,'media',r.id,'uncertain',m.id)
+        db.commit();db.refresh(r);return view(r)
     if r.status!="queued":return view(r)
     try:base,obj=svc.config(r.kind)
     except ProviderError as exc:raise HTTPException(503,str(exc)) from None
@@ -69,6 +76,7 @@ def refresh(id:str,request:Request,db:Session=Depends(get_db)):
     changed=db.execute(update(MediaJob).where(MediaJob.id==id,MediaJob.org_id==m.org_id,MediaJob.status=="queued")
         .values(status="ready",content=raw,mime=mime,size=len(raw),receipt={"provider":"ComfyUI","prompt_id":r.provider_id,"sha256":hashlib.sha256(raw).hexdigest()}),
         execution_options={"synchronize_session":False})
+    if changed.rowcount==1:record_transition(db,m.org_id,'media',r.id,'ready',m.id)
     db.commit();db.refresh(r);return view(r)
 @router.get("/jobs/{id}/content")
 def content(id:str,request:Request,db:Session=Depends(get_db)):
@@ -82,4 +90,4 @@ def delete(id:str,request:Request,db:Session=Depends(get_db)):
     m=admin(request,db);r=owned(db,MediaJob,m.org_id,id)
     if r.status in ("submitting","queued"):raise HTTPException(409,"Generation is still running")
     # Keep the unique request receipt; deleting the bytes must not allow duplicate generation.
-    r.content=None;r.size=None;r.status="deleted";db.commit();return view(r)
+    r.content=None;r.size=None;r.status="deleted";record_transition(db,m.org_id,'media',r.id,'deleted',m.id);db.commit();return view(r)

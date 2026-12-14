@@ -48,6 +48,8 @@ def call(c, method, url, *, headers=None, params=None, payload=None, form=None, 
 def _call(c, method, url, *, headers=None, params=None, payload=None, form=None, receipt=None):
     try:
         with c.stream(method, url, headers=headers, params=params, json=payload, data=form) as res:
+            from opentelemetry import trace
+            trace.get_current_span().set_attribute('http.response.status_code',res.status_code)
             if receipt is not None:
                 receipt.update(http_status=res.status_code, request_id=res.headers.get('request-id') or res.headers.get('x-fb-trace-id'))
             if not 200 <= res.status_code < 300:

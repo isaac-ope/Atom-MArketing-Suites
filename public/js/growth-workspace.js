@@ -283,6 +283,7 @@
     if(!renderers[key])return;active=key;
     const group=groups.find(g=>g.includes(key))||[];
     for(const b of tabs.querySelectorAll('button')){const selected=b.dataset.growthTab===key;b.hidden=!group.includes(b.dataset.growthTab);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;}
+    panel.setAttribute('aria-labelledby','growth-tab-'+key);
     const page=$('page-growth-workspace');page.querySelector('.page-title').textContent=tabDefs.find(x=>x[0]===key)?.[1]||'Marketing';
     page.querySelector('.page-desc').textContent=subtitles[key]||'';
     for(const nav of document.querySelectorAll('[data-growth-module]')){if(nav.dataset.growthModule===key)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current');}
@@ -293,7 +294,7 @@
   function init(){
     panel=$('growth-panel');tabs=$('growth-tabs');if(!panel||!tabs)return;
     tabs.setAttribute('role','tablist');
-    for(const [key,label] of tabDefs){const b=e('button',label,'tab');b.type='button';b.dataset.growthTab=key;b.setAttribute('role','tab');b.setAttribute('aria-controls','growth-panel');b.setAttribute('aria-selected',String(key===active));b.tabIndex=key===active?0:-1;b.onclick=()=>select(key);tabs.append(b);}
+    for(const [key,label] of tabDefs){const b=e('button',label,'tab');b.type='button';b.dataset.growthTab=key;b.id='growth-tab-'+key;b.setAttribute('role','tab');b.setAttribute('aria-controls','growth-panel');b.setAttribute('aria-selected',String(key===active));b.tabIndex=key===active?0:-1;b.onclick=()=>select(key);tabs.append(b);}
     panel.setAttribute('role','tabpanel');
     window.AtomGrowthSelect=key=>{if(!renderers[key])return;active=key;window.showPage('growth-workspace');};
     const originalPage=window.showPage;

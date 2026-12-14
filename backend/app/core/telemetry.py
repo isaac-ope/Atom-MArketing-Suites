@@ -34,7 +34,7 @@ METHODS={"GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"}
 OUTCOMES={"claimed","executing","succeeded","failed","cancelled","interrupted","stale","uncertain",
           "accepted","verified","reconciliation_required","failed_preflight","reconciled_paused",
           "reconciled_not_paused","reconciled_target","reconciled_other","completed","running","ready","queued","partial","skipped",
-          "success","client_error","server_error","denied","blocked"}
+          "success","client_error","server_error","denied","blocked","submitting","deleted"}
 KINDS={"monitoring","delivery","competitor","advertising","visibility","media","agent","http"}
 WORKERS={"monitoring","delivery","agent"}
 
@@ -88,6 +88,8 @@ def configure(service="atom-marketing-api"):
             provider_count=_METER.create_counter("atom.provider.requests"),
             provider_latency=_METER.create_histogram("atom.provider.duration",unit="ms"),
             transitions=_METER.create_counter("atom.workflow.transitions"),
+            db_count=_METER.create_counter("atom.db.operations"),
+            db_latency=_METER.create_histogram("atom.db.duration",unit="ms"),
             audit_failures=_METER.create_counter("atom.operations.write_failures"))
         emit("telemetry.initialized",export_enabled=bool(readers))
 
@@ -171,8 +173,7 @@ def record_transition(db,org_id,kind,entity_id,outcome,actor_id=None):
             entity_id=str(entity_id)[:100] if entity_id else None,outcome=outcome,
             request_id=current["request_id"],trace_id=current["trace_id"],created_at=int(time.time())))
     # This is an attempted transition until the transaction commits. Durable event is authoritative.
-    metric("transitions",1,{"kind":kind,"outcome":outcome})
-    emit("workflow.transition_attempt",kind=kind,entity_id=entity_id,outcome=outcome)
+    db.info.setdefault('atom_committed_transitions',[]).append((kind,entity_id,outcome))
 
 def store_http_event(member,route,method,status,ms,correlation):
     from app.models.operations import OperationEvent
@@ -196,22 +197,24 @@ class TelemetryMiddleware:
         request_id=uuid.uuid4().hex;token=REQUEST.set(request_id)
         method=scope.get("method","OTHER")
         if method not in METHODS:method="OTHER"
-        started=time.monotonic();status=500
+        started=time.monotonic();status=500;response_started=False
         with _tracer().start_as_current_span("http.request",kind=SpanKind.SERVER,record_exception=False,set_status_on_exception=False) as span:
             correlation=ids()
             async def wrapped(message):
-                nonlocal status
+                nonlocal status,response_started
                 if message["type"]=="http.response.start":
-                    status=message["status"]
+                    response_started=True;status=message["status"]
                     extra=[(b"x-request-id",request_id.encode())]
                     if correlation["trace_id"]:extra.append((b"x-trace-id",correlation["trace_id"].encode()))
                     message={**message,"headers":[(k,v) for k,v in message.get("headers",[]) if k.lower() not in (b"x-request-id",b"x-trace-id")]+extra}
                 await send(message)
             try:await self.app(scope,receive,wrapped)
-            except BaseException as exc:
+            except Exception as exc:
                 span.set_status(Status(StatusCode.ERROR))
                 emit("http.exception",level=logging.ERROR,error_type=type(exc).__name__)
-                raise
+                if response_started:raise
+                from starlette.responses import JSONResponse
+                await JSONResponse({'detail':'Internal service error','request_id':request_id},status_code=500)(scope,receive,wrapped)
             finally:
                 route=getattr(scope.get("route"),"path",None) or "unmatched"
                 route=route[:180]
@@ -252,8 +255,24 @@ def prune_operations():
     from sqlalchemy import delete,select
     keep=max(7,min(365,settings.marketing_operations_retention_days))
     with SessionLocal() as db:
+        from app.models.local_auth import LoginBucket,LocalSession
+        db.execute(delete(LoginBucket).where(LoginBucket.expires_at<now-86400))
+        db.execute(delete(LocalSession).where(LocalSession.expires_at<now-86400))
         ids=select(OperationEvent.id).where(OperationEvent.created_at<now-keep*86400).limit(5000)
         db.execute(delete(OperationEvent).where(OperationEvent.id.in_(ids)),execution_options={"synchronize_session":False})
         db.execute(delete(WorkerHeartbeat).where(WorkerHeartbeat.seen_at<now-86400))
         db.commit()
     _LAST_PRUNE=now
+
+
+# Emit committed transition metrics only after the transaction succeeds.
+from sqlalchemy import event as _event
+from sqlalchemy.orm import Session as _Session
+@_event.listens_for(_Session,"after_commit")
+def committed(db):
+    for kind,entity_id,outcome in db.info.pop("atom_committed_transitions",[]):
+        metric("transitions",1,{"kind":kind,"outcome":outcome})
+        emit("workflow.transition_committed",kind=kind,entity_id=entity_id,outcome=outcome)
+@_event.listens_for(_Session,"after_rollback")
+def rolled_back(db):
+    db.info.pop("atom_committed_transitions",None)
