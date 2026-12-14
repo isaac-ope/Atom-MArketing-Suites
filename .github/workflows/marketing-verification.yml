@@ -31,7 +31,7 @@ jobs:
           echo "d806adcf84fd836d4deb8cb8a6be245e956594f134b98c425b0175966127fa49  public/tokens.css" | sha256sum --check
           echo "a279e0aa072b4560aaf701de72ad2fc6c4634c3235c6892300e2fdda13486670  public/logo/crowther-mark.svg" | sha256sum --check
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       DEBUG: "true"
       DATABASE_URL: "sqlite:///./browser-marketing.db"
