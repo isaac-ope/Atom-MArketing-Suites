@@ -1,0 +1,126 @@
+name: Marketing verification
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      DEBUG: "true"
+      DATABASE_URL: "sqlite:///./ci-marketing.db"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: python -m compileall -q app tests
+        working-directory: backend
+      - run: python -m unittest discover -s tests -v
+        working-directory: backend
+      - run: |
+          for file in public/js/*.js public/docs/assets/*.js; do node --check "$file"; done
+      - run: node scripts/build-docs.mjs
+      - run: docker compose config --quiet
+      - run: docker compose -f docker-compose.yml -f docker-compose.observability.yml config --quiet
+      - run: |
+          echo "d806adcf84fd836d4deb8cb8a6be245e956594f134b98c425b0175966127fa49  public/tokens.css" | sha256sum --check
+          echo "a279e0aa072b4560aaf701de72ad2fc6c4634c3235c6892300e2fdda13486670  public/logo/crowther-mark.svg" | sha256sum --check
+  browser:
+    runs-on: ubuntu-24.04
+    env:
+      DEBUG: "true"
+      DATABASE_URL: "sqlite:///./browser-marketing.db"
+      FRONTEND_URL: "http://localhost:3000"
+      MARKETING_PUBLIC_PAGES_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          (cd backend && python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 > /tmp/atom-api.log 2>&1) &
+          python -m http.server 3000 --bind 127.0.0.1 --directory public > /tmp/atom-web.log 2>&1 &
+          for n in $(seq 1 40); do curl --fail --silent http://127.0.0.1:8001/health && break; sleep 1; done
+          node tests/growth-browser.cjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: growth-browser-screenshots
+          path: browser-artifacts/
+          if-no-files-found: ignore
+
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: atom_ci
+          POSTGRES_PASSWORD: atom_ci_password
+          POSTGRES_DB: atom_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U atom_ci -d atom_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DEBUG: "true"
+      DATABASE_URL: postgresql+psycopg2://atom_ci:atom_ci_password@127.0.0.1:5432/atom_ci
+      MARKETING_TEST_PG_URL: postgresql+psycopg2://atom_ci:atom_ci_password@127.0.0.1:5432/atom_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: python -m unittest discover -s tests -v
+        working-directory: backend
+
+  documentation:
+    runs-on: ubuntu-24.04
+    env:
+      DEBUG: "true"
+      DATABASE_URL: "sqlite:///./docs-ci.db"
+      FRONTEND_URL: "http://localhost:3000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: node scripts/build-docs.mjs
+      - run: docker build -f Dockerfile.frontend -t atom-marketing-docs:ci .
+      - run: python -m pip install -r backend/requirements.txt
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          (cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --no-access-log > /tmp/atom-docs-api.log 2>&1) &
+          for n in $(seq 1 40); do curl --fail --silent http://127.0.0.1:8001/health && break; sleep 1; done
+          docker run --detach --name atom-docs-ci --add-host atom-api:host-gateway -p 127.0.0.1:3000:80 atom-marketing-docs:ci
+          for n in $(seq 1 30); do curl --fail --silent http://127.0.0.1:3000/docs/ >/dev/null && break; sleep 1; done
+          DOCS_VERIFY_NGINX=1 node tests/docs-browser.cjs
+      - if: always()
+        run: docker logs atom-docs-ci || true; docker rm -f atom-docs-ci || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: documentation-screenshots
+          path: docs-browser-artifacts/
+          if-no-files-found: ignore

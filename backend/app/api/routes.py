@@ -4,7 +4,9 @@ from fastapi import APIRouter, Request, HTTPException, Depends
 from sqlalchemy.orm import Session
 
 from app.core.auth import read_session_cookie
-from app.core.database import get_db
+from app.core.database import get_db, SessionLocal
+from app.api.marketing_intelligence import current_member, review_permission, check_write_origin, build_report, AuditRequest, ChatRequest
+from app.services.marketing_intelligence import context_summary, deterministic_reply
 from app.models.campaign import Campaign, AdAccount
 from app.models.post import SocialPost, SocialAccount
 from app.models.analytics import (
@@ -15,21 +17,16 @@ router = APIRouter(prefix="/api", tags=["api"])
 
 
 def _get_org(request: Request) -> str:
-    cookie = request.cookies.get("session", "")
-    if not cookie:
-        raise HTTPException(401, "Not authenticated")
-    session = read_session_cookie(cookie)
-    if not session:
-        raise HTTPException(401, "Session expired")
-    return session.get("org_id", "")
+    with SessionLocal() as db:
+        return current_member(request, db).org_id
 
 
 def _get_user(request: Request) -> dict:
-    cookie = request.cookies.get("session", "")
-    session = read_session_cookie(cookie) if cookie else None
-    if not session:
-        raise HTTPException(401, "Not authenticated")
-    return session
+    with SessionLocal() as db:
+        user = current_member(request, db)
+        return {"user_id": user.id, "org_id": user.org_id, "email": user.email,
+                "name": user.name, "roles": user.roles, "business_name": user.business_name,
+                "timezone": user.timezone}
 
 
 # =========================================================================
@@ -175,8 +172,8 @@ def seo_overview(request: Request, db: Session = Depends(get_db)):
     avg_pos = sum(k.current_position for k in keywords) / len(keywords) if keywords else 0
     return {
         "organic_traffic": total_traffic, "keywords_tracked": len(keywords),
-        "avg_position": round(avg_pos, 1), "site_health": 87,
-        "issues": {"critical": 4, "warnings": 5, "opportunities": 3},
+        "avg_position": round(avg_pos, 1) if keywords else None, "site_health": None,
+        "source": "stored_unverified", "issues": None,
         "top_pages": [{"url": p.url, "title": p.title, "views": p.views,
                         "position": p.avg_position}
                        for p in sorted(pages, key=lambda x: x.views, reverse=True)[:5]],
@@ -230,27 +227,19 @@ def website_pages(request: Request, db: Session = Depends(get_db)):
 @router.get("/website/performance")
 def website_performance(request: Request):
     _get_org(request)
-    return {"lcp": 2.1, "fid": 42, "cls": 0.08, "uptime": 99.8,
-            "total_pages": 24, "monthly_visitors": 43200,
-            "avg_load_time": 1.8, "bounce_rate": 34}
+    return {"source":"unavailable","lcp":None,"inp":None,"fid":None,"cls":None,"uptime":None,
+            "total_pages":None,"monthly_visitors":None,"avg_load_time":None,"bounce_rate":None,
+            "reason":"Connect a real performance or analytics source."}
 
-
-# =========================================================================
-# AI Visibility
-# =========================================================================
 
 @router.get("/ai-visibility/overview")
 def ai_visibility(request: Request):
     _get_org(request)
-    return {"ai_mentions": 342, "sentiment": "Positive", "sentiment_pct": 86,
-            "chatgpt_mentions": 124, "gemini_mentions": 89,
-            "total_citations": 86, "citation_accuracy": 94,
-            "citation_directories": 12, "citation_discrepancies": 5}
+    return {"source":"unavailable","ai_mentions":None,"sentiment":None,"sentiment_pct":None,
+            "chatgpt_mentions":None,"gemini_mentions":None,"total_citations":None,"citation_accuracy":None,
+            "citation_directories":None,"citation_discrepancies":None,
+            "reason":"AI search monitoring requires observed responses, queries and citations."}
 
-
-# =========================================================================
-# Analytics & Reports
-# =========================================================================
 
 @router.get("/analytics/history")
 def analytics_history(request: Request, db: Session = Depends(get_db)):
@@ -316,8 +305,8 @@ def get_billing(request: Request):
 @router.get("/settings")
 def get_settings(request: Request):
     session = _get_user(request)
-    return {"business_name": "BrightWave Marketing",
-            "email": session.get("email", ""), "timezone": "UTC+01:00"}
+    return {"business_name": session.get("business_name", ""),
+            "email": session.get("email", ""), "timezone": session.get("timezone", "UTC")}
 
 
 # =========================================================================
@@ -325,83 +314,103 @@ def get_settings(request: Request):
 # =========================================================================
 
 @router.post("/scan")
-async def website_scan(request: Request):
-    """Run a 5-point Ryze-style website diagnostic scan."""
-    _get_org(request)
-    body = await request.json()
-    url = str(body.get("url", "https://brightwave.com"))
-    from app.services.openseo_client import run_website_scan
-    return await run_website_scan(url)
+async def website_scan(request: Request, db: Session = Depends(get_db)):
+    """Measure public HTML and transport only; unsupported checks remain unknown."""
+    from starlette.concurrency import run_in_threadpool
+    from app.services.website_scan import ScanInput, scan_public, ScanRejected
+    from pydantic import ValidationError
+    check_write_origin(request)
+    member = current_member(request, db)
+    review_permission(member)
+    try:
+        body = ScanInput.model_validate(await request.json())
+    except (ValidationError, ValueError):
+        raise HTTPException(422, "Provide a valid public HTTP(S) website URL") from None
+    try:
+        return await run_in_threadpool(scan_public, body.url)
+    except ScanRejected as exc:
+        raise HTTPException(422, str(exc)) from None
 
+
+@router.get("/agent/capabilities")
+def assistant_capabilities(request:Request,db:Session=Depends(get_db)):
+    from app.services import assistant,crowther_search
+    member=current_member(request,db);provider=assistant.endpoint()
+    return {"model_available":bool(provider),"model":provider[1] if provider else None,
+            "model_provider":provider[3] if provider else None,"research_available":crowther_search.configured(member.org_id) and "app_admin" in (member.roles or []),
+            "execution":"read_only","conversation_history":"private_durable_threads"}
 
 @router.post("/agent/chat")
-async def agent_chat(request: Request, db: Session = Depends(get_db)):
-    """AI Marketing Agent endpoint — uses OpenRouter if configured, else DB context."""
-    org_id = _get_org(request)
-    body = await request.json()
-    prompt = str(body.get("prompt", "")).strip()
-    if not prompt:
-        raise HTTPException(400, "Prompt is required")
-
+async def agent_chat(body: ChatRequest, request: Request, db: Session = Depends(get_db)):
+    """Read-only assistant: structured evidence first, optional external narrative second."""
+    import json
     from app.core.config import settings
-    if settings.openrouter_api_key:
-        import httpx
-        try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.post(
-                    "https://openrouter.ai/api/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.openrouter_api_key}"},
-                    json={
-                        "model": settings.openrouter_model,
-                        "messages": [
-                            {"role": "system", "content": "You are Atom, an autonomous AI marketing assistant. Keep answers concise, actionable, and grounded in marketing metrics."},
-                            {"role": "user", "content": prompt},
-                        ],
-                    },
-                )
-                if resp.status_code < 400:
-                    data = resp.json()
-                    content = data["choices"][0]["message"]["content"]
-                    return {"source": "openrouter", "reply": content, "approval": None}
-        except Exception:
-            pass
-
-    campaigns = db.query(Campaign).filter(Campaign.org_id == org_id).count()
-    keywords = db.query(Keyword).filter(Keyword.org_id == org_id).count()
-    return {
-        "source": "workspace-context",
-        "reply": (
-            f"I analysed your workspace ({campaigns} active campaigns, {keywords} tracked keywords) for: **{prompt}**.\n"
-            "• **Top opportunity:** Google Search Brand is outperforming ROAS targets.\n"
-            "• **Next action:** Connect `OPENROUTER_API_KEY` in `.env` for live LLM reasoning."
-        ),
-        "approval": None,
-    }
+    from app.models.marketing_data import MarketingDataset
+    from app.api.marketing_data import owned_dataset, dataset_view
+    from app.services.evidence import DatasetInput, AuditTargets, diagnostics
+    check_write_origin(request)
+    member = current_member(request, db)
+    if body.dataset_id:
+        dataset = owned_dataset(db, member.org_id, body.dataset_id)
+        report = diagnostics(DatasetInput.model_validate(dataset.payload), AuditTargets(), source=dataset.source)
+        by_campaign = {}
+        for finding in report["findings"]:
+            ev = finding["evidence"]
+            by_campaign[ev["campaign_id"]] = ev
+        campaigns = sorted(by_campaign.values(), key=lambda row:(-row["metrics"]["spend"],row["campaign_id"]))
+        context = {"dataset":dataset_view(dataset),"totals":report["totals"],"campaign_count":len(campaigns),
+                   "included_campaigns":campaigns[:40],"omitted_campaigns":max(0,len(campaigns)-40),
+                   "coverage":report["coverage"],"limitations":report["limitations"]}
+        total = report["totals"]
+        reply = (f"{dataset.provider} / {dataset.account_id}, {dataset.start_date} to {dataset.end_date}. "
+                 f"Source: {dataset.source}; attribution: {dataset.attribution}.\n"
+                 f"Spend: {dataset.currency} {total['spend']:,.2f}; {len(campaigns)} campaigns.\n"
+                 f"Reported conversions: {total['conversions'] if total['conversions'] is not None else 'unknown'}. "
+                 f"Reported conversion value: {total['conversion_value'] if total['conversion_value'] is not None else 'unknown'}.\n"
+                 "Use the dataset audit with explicit targets for deterministic campaign findings. "
+                 "These are platform-reported results, not incremental business revenue.")
+        data_source = dataset.source
+    elif db.query(MarketingDataset).filter_by(org_id=member.org_id).first():
+        return {"source":"dataset_selection_required","data_source":"none",
+                "reply":"Select a dated dataset first. Accounts, reporting periods and attribution definitions must not be mixed implicitly.",
+                "approval":None,"evidence":None,"execution":"not_performed"}
+    else:
+        report = build_report(db, member.org_id, AuditRequest())
+        reply, context = deterministic_reply(report), context_summary(report)
+        data_source = report["source"]
+    source = "deterministic_workspace"
+    narrative=None;model_status="not_requested"
+    if body.use_model:
+        from app.services import assistant
+        from app.core.local_auth import consume_bucket
+        import time
+        if not assistant.endpoint():model_status="not_configured"
+        elif not consume_bucket(db,"assistant-model:"+member.org_id,seconds=86400,limit=30,now=int(time.time())):
+            db.rollback();model_status="quota_reached"
+        else:
+            db.commit()
+            narrative,model_status=await assistant.commentary(body.prompt,context)
+            if narrative:source="deterministic_with_model_commentary"
+    return {"source":source,"data_source":data_source,"reply":reply,"model_commentary":narrative,
+            "model_status":model_status,"approval":None,"evidence":context,"execution":"not_performed"}
 
 
 @router.post("/integrations/{provider}/toggle")
 def toggle_integration(provider: str, request: Request, db: Session = Depends(get_db)):
-    """Toggle an integration connection state in the workspace."""
-    org_id = _get_org(request)
-    acct = db.query(AdAccount).filter(
-        AdAccount.org_id == org_id, AdAccount.platform == provider
-    ).first()
-    if acct:
-        acct.status = "disconnected" if acct.status == "connected" else "connected"
-        db.commit()
-        return {"provider": provider, "status": acct.status}
-    return {"provider": provider, "status": "connected"}
+    user = current_member(request, db)
+    review_permission(user)
+    raise HTTPException(409, "A real provider authorization is required. Connection status cannot be toggled.")
 
 
 @router.post("/billing/plan")
 async def update_billing_plan(request: Request, db: Session = Depends(get_db)):
     """Update workspace subscription plan."""
-    org_id = _get_org(request)
+    check_write_origin(request)
+    member = current_member(request, db)
+    review_permission(member)
+    org_id = member.org_id
     body = await request.json()
-    plan = str(body.get("plan", "growth")).lower()
-    from app.models.user import Organization
-    org = db.query(Organization).filter(Organization.id == org_id).first()
-    if org:
-        org.plan = plan
-        db.commit()
-    return {"org_id": org_id, "plan": plan, "status": "updated"}
+    plan = str(body.get("plan", "")).lower()
+    if plan not in {"starter", "growth", "enterprise"}:
+        raise HTTPException(422, "Unsupported plan")
+    raise HTTPException(409, "Subscription changes require the configured billing provider")

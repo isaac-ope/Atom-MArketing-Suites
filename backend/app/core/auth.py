@@ -178,7 +178,7 @@ def make_session_cookie(data: dict) -> str:
 def read_session_cookie(cookie: str) -> dict | None:
     """Read and verify a signed session cookie."""
     try:
-        return _serializer.loads(cookie, max_age=86400 * 7)  # 7 days
+        return _serializer.loads(cookie, max_age=3600)  # 7 days
     except BadData:
         return None
 

@@ -4,6 +4,36 @@
 
 (function () {
   let API_BASE = window.ATOM_API_BASE || '';
+  let activeHealth = null;
+  const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const byId = id => document.getElementById(id);
+  function signin(health, message) {
+    activeHealth=health;
+    byId('app').hidden=true;
+    byId('atom-signin').hidden=false;
+    byId('local-login-form').hidden=health?.auth_mode!=='local';
+    byId('sso-login-button').hidden=!health||health.auth_mode==='local';
+    byId('auth-retry').hidden=Boolean(health);
+    byId('auth-status').textContent=message;
+  }
+  function initSignin() {
+    byId('auth-retry').onclick=()=>AtomAPI.init();
+    byId('sso-login-button').onclick=()=>{window.location.assign(API_BASE+'/auth/login');};
+    byId('local-login-form').onsubmit=async e=>{
+      e.preventDefault();
+      const form=e.currentTarget, button=form.querySelector('button');
+      button.disabled=true;
+      byId('auth-status').textContent='Signing in…';
+      try {
+        await AtomAPI.request('/auth/local-login',{method:'POST',body:JSON.stringify({email:form.email.value,password:form.password.value})});
+        form.reset();
+        await AtomAPI.init({skipDemo:true});
+      } catch(error) {
+        signin(activeHealth,error.message);
+        form.password.value='';
+      } finally {button.disabled=false;}
+    };
+  }
 
   const DEFAULT_WORKSPACES = [
     { id: 'org_brightwave', name: 'BrightWave Marketing', plan: 'Growth Plan', domain: 'brightwave.com', initials: 'BW' },
@@ -19,36 +49,26 @@
   ];
 
   const SEARCH_INDEX = [
-    { title: 'Overview / Dashboard', sub: 'Command centre & KPIs', page: 'dashboard', type: 'Module' },
-    { title: 'AI Marketing Agent', sub: 'Ask Atom, approvals & tasks', page: 'ai-agent', type: 'Module' },
-    { title: 'Google Ads', sub: 'Search & Shopping campaigns', page: 'ads-google', type: 'Advertising' },
-    { title: 'Meta Ads', sub: 'Facebook & Instagram paid ads', page: 'ads-meta', type: 'Advertising' },
-    { title: 'TikTok Ads', sub: 'Short-form video campaigns', page: 'ads-tiktok', type: 'Advertising' },
-    { title: 'LinkedIn Ads', sub: 'B2B Sponsored Content & InMail', page: 'ads-linkedin', type: 'Advertising' },
-    { title: 'Content Studio', sub: 'AI social post generator & editor', page: 'social-studio', type: 'Social' },
-    { title: 'Content Calendar', sub: 'Monthly & weekly schedule', page: 'social-calendar', type: 'Social' },
-    { title: 'Scheduled Posts', sub: 'Upcoming social queue', page: 'social-scheduled', type: 'Social' },
-    { title: 'Published Posts', sub: 'Live posts & engagement', page: 'social-published', type: 'Social' },
-    { title: 'Social Analytics', sub: 'Reach, followers & engagement', page: 'social-analytics', type: 'Social' },
-    { title: 'SEO Overview', sub: 'Organic traffic & site health', page: 'seo-overview', type: 'SEO' },
-    { title: 'Website Audit', sub: 'Crawl issues & recommendations', page: 'seo-audit', type: 'SEO' },
-    { title: 'Keyword Research', sub: 'Volume, difficulty & opportunities', page: 'seo-keywords', type: 'SEO' },
-    { title: 'Rank Tracking', sub: 'SERP positions over time', page: 'seo-rankings', type: 'SEO' },
-    { title: 'Competitor Analysis', sub: 'Compare organic visibility', page: 'seo-competitors', type: 'SEO' },
-    { title: 'Website Overview', sub: 'Connected site status & traffic', page: 'website-overview', type: 'Website' },
-    { title: 'Website Pages', sub: 'Homepage, blog, pricing pages', page: 'website-pages', type: 'Website' },
-    { title: 'Content Management', sub: 'Blog articles & page copy', page: 'website-content', type: 'Website' },
-    { title: 'Website Performance', sub: 'Core Web Vitals & uptime', page: 'website-performance', type: 'Website' },
-    { title: 'Website Scan', sub: '5-point Ryze-style diagnostic & revenue at risk', page: 'website-scan', type: 'Growth' },
-    { title: 'AI Search Monitoring', sub: 'ChatGPT, Gemini & Perplexity', page: 'ai-visibility', type: 'AI Visibility' },
-    { title: 'Brand Mentions', sub: 'Web & AI brand mentions', page: 'ai-brand', type: 'AI Visibility' },
-    { title: 'Competitor Visibility', sub: 'AI share-of-voice comparison', page: 'ai-competitors', type: 'AI Visibility' },
-    { title: 'Citation Tracking', sub: 'Sources cited by AI engines', page: 'ai-citations', type: 'AI Visibility' },
-    { title: 'Analytics & Reports', sub: 'Cross-channel reports & exports', page: 'analytics', type: 'Platform' },
-    { title: 'Automations', sub: 'Workflows, triggers & schedules', page: 'automations', type: 'Platform' },
-    { title: 'Integrations', sub: 'OAuth & platform connections', page: 'integrations', type: 'Platform' },
-    { title: 'Billing & Subscription', sub: 'Plan, usage & invoices', page: 'billing', type: 'Platform' },
-    { title: 'Settings', sub: 'Account, business & team', page: 'settings', type: 'Platform' }
+    {title:'Overview',sub:'Workspace activity and recorded advertising performance',page:'dashboard',type:'Workspace'},
+    {title:'AI Marketing Agent',sub:'Ask Atom, audits and recommendations',page:'ai-agent',type:'Workspace'},
+    {title:'Brand context',sub:'Positioning, voice and audience',page:'module:brand',type:'Create'},
+    {title:'Content & pages',sub:'Drafts, copy and landing page editor',page:'module:drafts',type:'Create'},
+    {title:'Media studio',sub:'Image and video generation',page:'module:media',type:'Create'},
+    {title:'Published pages',sub:'Hosting, lead capture and variants',page:'module:pages',type:'Convert'},
+    {title:'Contacts',sub:'CRM, consent and stages',page:'module:crm',type:'Convert'},
+    {title:'Delivery & journeys',sub:'Email, social publishing and approvals',page:'module:delivery',type:'Distribute'},
+    {title:'Advertising',sub:'Google and Meta campaign review, pause and budgets',page:'module:ads',type:'Distribute'},
+    {title:'Campaign links',sub:'UTM tracking',page:'module:tracking',type:'Distribute'},
+    {title:'Search & research',sub:'SEO, GA4, competitor and Crowther research',page:'module:research',type:'Discover'},
+    {title:'AI visibility',sub:'Observed brand mentions and citations',page:'module:visibility',type:'Discover'},
+    {title:'Measurement',sub:'Attribution, experiments, Bayesian MMM and budget scenarios',page:'module:measurement',type:'Measure'},
+    {title:'Monitoring & data',sub:'Provider connections, datasets and schedules',page:'module:operations',type:'Operate'},
+    {title:'Marketing agents',sub:'Read-only tools, workflows and runs',page:'module:agents',type:'Operate'},
+    {title:'Operations center',sub:'Trace IDs, request history, errors and worker status',page:'module:observability',type:'Operate'},
+    {title:'Atom Connect',sub:'Lease-bound authorized connector reads',page:'module:ecosystem',type:'Platform'},
+    {title:'Workspace settings',sub:'Instance configuration and account',page:'module:settings',type:'Platform'},
+    {title:'Website scan',sub:'Observed public HTML checks',page:'website-scan',type:'Discover'},
+    {title:'Documentation',sub:'Quickstart, feature guides, troubleshooting and API reference',page:'docs',type:'Resources'}
   ];
 
   const state = {
@@ -56,7 +76,7 @@
     user: { name: 'Damzy', email: 'damzy@brightwave.com', initials: 'D' },
     workspaces: DEFAULT_WORKSPACES,
     activeWorkspaceId: localStorage.getItem('atom_workspace_id') || 'org_brightwave',
-    notifications: JSON.parse(localStorage.getItem('atom_notifications') || 'null') || DEFAULT_NOTIFICATIONS,
+    notifications: [],
     currentPage: 'dashboard'
   };
 
@@ -68,31 +88,60 @@
   const AtomAPI = {
     async request(path, options = {}) {
       const url = `${API_BASE}${path}`;
+      const {responseType, ...fetchOptions} = options;
       const resp = await fetch(url, {
+        ...fetchOptions,
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-        ...options
+        headers: { 'Content-Type': 'application/json', ...(fetchOptions.headers || {}) }
       });
-      if (!resp.ok) throw new Error(`API ${resp.status}`);
-      return resp.json();
+      if (!resp.ok) {
+        let detail;
+        try { detail = (await resp.json()).detail; } catch (_) {}
+        const error = new Error(typeof detail === 'string' ? detail : 'The request could not be completed.');
+        error.status = resp.status;
+        error.requestId = resp.headers.get('X-Request-ID') || null;
+        error.traceId = resp.headers.get('X-Trace-ID') || null;
+        throw error;
+      }
+      return responseType === 'stream' ? resp : responseType === 'text' ? resp.text() : responseType === 'blob' ? resp.blob() : resp.json();
     },
 
-    async init() {
-      const candidates = API_BASE ? [API_BASE] : [window.location.origin, 'http://127.0.0.1:8001'];
-      for (const base of candidates) {
+    async init({skipDemo=false}={}) {
+      state.apiConnected=false; state.notifications=[];
+      localStorage.removeItem('atom_notifications');
+      const local=['127.0.0.1','localhost'].includes(window.location.hostname);
+      const candidates=API_BASE?[API_BASE]:[window.location.origin,...(local?['http://127.0.0.1:8001']:[])];
+      let reachable=null;
+      for(const base of candidates) {
+        API_BASE=base;
+        let health;
+        try {health=await this.request('/health');if(health.status!=='ok')continue;}
+        catch(_){continue;}
+        reachable=health;
         try {
-          API_BASE = base;
-          await this.request('/health');
-          await this.request('/auth/dev-login');
-          state.apiConnected = true;
+          let member;
+          try {member=await this.request('/auth/me');}
+          catch(error){
+            if(!health.demo_login_enabled||skipDemo||error.status!==401)throw error;
+            await this.request('/auth/dev-login');
+            member=await this.request('/auth/me');
+          }
+          state.user={name:member.name||'Member',email:member.email||'',initials:(member.name||'M').slice(0,2).toUpperCase()};
+          state.workspaces=[{id:member.org_id,name:member.org_name||'Organisation',plan:'',domain:'',initials:'O'}];
+          state.activeWorkspaceId=member.org_id;state.roles=member.roles||[];
+          state.demo=member.org_id==='org-demo-001';state.apiConnected=true;
+          const evidenceFooter=byId('workspace-evidence-footer');if(evidenceFooter)evidenceFooter.textContent=state.demo?'Demo workspace · sample records':'Workspace evidence · provider sources identified in reports';
+          activeHealth=health;
+          byId('atom-signin').hidden=true;byId('app').hidden=false;
           await this.syncFromBackend();
-          break;
-        } catch (_) {
-          state.apiConnected = false;
+          renderWorkspaceUI();renderNotifications();
+        } catch(error) {
+          signin(health,error.status===401?'Sign in to continue.':error.message);
         }
+        break;
       }
-      renderWorkspaceUI();
-      renderNotifications();
+      if(!reachable)signin(null,'Unable to connect to the marketing server. Check your instance and retry.');
+      document.dispatchEvent(new CustomEvent('atom:session',{detail:state.apiConnected}));
     },
 
     async syncFromBackend() {
@@ -101,18 +150,18 @@
           this.request('/api/dashboard/summary'),
           this.request('/api/notifications')
         ]);
-        if (notifs.status === 'fulfilled' && Array.isArray(notifs.value) && notifs.value.length) {
-          state.notifications = notifs.value.map((n, idx) => ({
+        if (notifs.status === 'fulfilled' && Array.isArray(notifs.value.items)) {
+          state.notifications = notifs.value.items.map((n, idx) => ({
             id: String(n.id || idx),
             category: n.category || 'system',
             title: n.title || 'Notification',
-            detail: n.message || n.detail || '',
+            detail: n.description || '',
             time: n.created_at ? 'Recent' : 'Just now',
-            read: Boolean(n.is_read),
+            read: Boolean(n.read),
             page: 'dashboard'
           }));
         }
-        if (summary.status === 'fulfilled' && summary.value && summary.value.metrics) {
+        if (summary.status === 'fulfilled' && summary.value && summary.value.summary) {
           updateDashboardFromBackend(summary.value);
         }
       } catch (_) {
@@ -122,7 +171,7 @@
   };
 
   function updateDashboardFromBackend(data) {
-    const m = data.metrics || {};
+    const m = data.summary || {};
     const dash = document.getElementById('page-dashboard');
     if (!dash) return;
     const cards = dash.querySelectorAll('.stats-grid .stat-card .stat-value');
@@ -204,13 +253,17 @@
 
     const dashDesc = document.querySelector('#page-dashboard .page-desc');
     if (dashDesc) {
-      dashDesc.textContent = `Welcome back to ${ws.name}. Your marketing accounts are performing well.`;
+      dashDesc.textContent = `Welcome back to ${escapeHtml(ws.name)}. Review your marketing performance and connected data.`;
     }
   }
 
   function toggleWorkspaceMenu(e) {
     if (e) e.stopPropagation();
     closeAllPopovers('workspacePopover');
+    if (state.apiConnected) {
+      AtomUI.toast('Organisation is determined by your authenticated session.');
+      return;
+    }
     const pop = document.getElementById('workspacePopover');
     if (!pop) return;
     const isOpen = pop.classList.toggle('open');
@@ -220,11 +273,11 @@
         <div class="popover-head"><span>Workspaces</span></div>
         <div class="popover-list">
           ${state.workspaces.map(w => `
-            <button type="button" class="popover-item ${w.id === ws.id ? 'active' : ''}" data-ws-id="${w.id}">
-              <span class="ws-badge">${w.initials}</span>
+            <button type="button" class="popover-item ${w.id === ws.id ? 'active' : ''}" data-ws-id="${escapeHtml(w.id)}">
+              <span class="ws-badge">${escapeHtml(w.initials)}</span>
               <span class="popover-item-text">
-                <strong>${w.name}</strong>
-                <small>${w.plan} &middot; ${w.domain}</small>
+                <strong>${escapeHtml(w.name)}</strong>
+                <small>${escapeHtml(w.plan)} &middot; ${escapeHtml(w.domain)}</small>
               </span>
               ${w.id === ws.id ? '<span class="popover-check">&#10003;</span>' : ''}
             </button>
@@ -278,7 +331,7 @@
 
   /* ---- Notifications Panel ---- */
   function saveNotifications() {
-    localStorage.setItem('atom_notifications', JSON.stringify(state.notifications));
+    // Notification read state stays in memory; never cache tenant messages in local storage.
   }
 
   function renderNotifications() {
@@ -298,11 +351,11 @@
       </div>
       <div class="popover-list">
         ${state.notifications.length === 0 ? '<div class="popover-empty">You are all caught up.</div>' : state.notifications.map(n => `
-          <button type="button" class="popover-item ${n.read ? '' : 'unread'}" data-notif-id="${n.id}" data-notif-page="${n.page}">
+          <button type="button" class="popover-item ${n.read ? '' : 'unread'}" data-notif-id="${escapeHtml(n.id)}" data-notif-page="${escapeHtml(n.page)}">
             <span class="status-dot ${n.read ? '' : 'connected'}" style="background:${n.read ? 'var(--border-strong)' : 'var(--ink)'}"></span>
             <span class="popover-item-text">
-              <strong>${n.title}</strong>
-              <small>${n.detail} &middot; ${n.time}</small>
+              <strong>${escapeHtml(n.title)}</strong>
+              <small>${escapeHtml(n.detail)} &middot; ${escapeHtml(n.time)}</small>
             </span>
           </button>
         `).join('')}
@@ -352,14 +405,15 @@
       const ws = getActiveWorkspace();
       pop.innerHTML = `
         <div class="popover-head" style="flex-direction:column;align-items:flex-start;gap:2px">
-          <strong style="font-size:var(--fs-md)">${state.user.name}</strong>
-          <small style="color:var(--text-3);font-size:var(--fs-xs)">${state.user.email} &middot; ${ws.name}</small>
+          <strong style="font-size:var(--fs-md)">${escapeHtml(state.user.name)}</strong>
+          <small style="color:var(--text-3);font-size:var(--fs-xs)">${escapeHtml(state.user.email)} &middot; ${escapeHtml(ws.name)}</small>
         </div>
         <div class="popover-list">
           <button type="button" class="popover-item" data-nav="settings"><span class="popover-item-text"><strong>Account &amp; Team Settings</strong></span></button>
           <button type="button" class="popover-item" data-nav="billing"><span class="popover-item-text"><strong>Billing &amp; Subscription</strong></span></button>
           <button type="button" class="popover-item" id="profileOnboardingBtn"><span class="popover-item-text"><strong>Run Onboarding Wizard</strong></span></button>
           <button type="button" class="popover-item" id="profileThemeBtn"><span class="popover-item-text"><strong>Toggle Dark / Light Mode</strong></span></button>
+          <button type="button" class="popover-item" id="profileLogoutBtn"><span class="popover-item-text"><strong>Sign out</strong></span></button>
         </div>
       `;
       pop.querySelectorAll('[data-nav]').forEach(btn => {
@@ -368,6 +422,16 @@
           if (window.showPage) window.showPage(btn.dataset.nav);
         };
       });
+      const logout=byId('profileLogoutBtn');
+      logout.onclick=async()=>{
+        logout.disabled=true;
+        try {
+          await AtomAPI.request('/auth/logout',{method:'POST',body:'{}'});
+          state.apiConnected=false;state.notifications=[];state.roles=[];
+          // Reload to remove all previous tenant data and form state from the DOM.
+          sessionStorage.setItem('atom_skip_demo','1');window.location.reload();
+        } catch(error){AtomUI.toast(error.message);logout.disabled=false;}
+      };
       const obBtn = document.getElementById('profileOnboardingBtn');
       if (obBtn) {
         obBtn.onclick = () => {
@@ -418,7 +482,7 @@
         btn.onclick = () => {
           results.classList.remove('open');
           input.value = '';
-          if (window.showPage) window.showPage(btn.dataset.searchPage);
+          if(btn.dataset.searchPage==='docs')window.open('/docs/','_blank','noopener,noreferrer');else if(btn.dataset.searchPage.startsWith('module:'))window.AtomGrowthSelect(btn.dataset.searchPage.slice(7));else if(window.showPage)window.showPage(btn.dataset.searchPage);
         };
       });
     }
@@ -472,6 +536,9 @@
   document.addEventListener('DOMContentLoaded', () => {
     initTheme();
     initSearch();
-    AtomAPI.init();
+    initSignin();
+    const skipDemo=sessionStorage.getItem('atom_skip_demo')==='1';
+    sessionStorage.removeItem('atom_skip_demo');
+    AtomAPI.init({skipDemo});
   });
 })();
