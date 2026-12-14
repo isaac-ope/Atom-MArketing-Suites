@@ -79,8 +79,8 @@ jobs:
           --health-retries 10
     env:
       DEBUG: "true"
-      DATABASE_URL: postgresql://atom_ci:atom_ci_password@127.0.0.1:5432/atom_ci
-      MARKETING_TEST_PG_URL: postgresql://atom_ci:atom_ci_password@127.0.0.1:5432/atom_ci
+      DATABASE_URL: postgresql+psycopg2://atom_ci:atom_ci_password@127.0.0.1:5432/atom_ci
+      MARKETING_TEST_PG_URL: postgresql+psycopg2://atom_ci:atom_ci_password@127.0.0.1:5432/atom_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

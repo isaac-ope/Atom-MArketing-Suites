@@ -1,4 +1,4 @@
-"""Database engine and session management — synchronous SQLite."""
+"""Database engine and session management — SQLite development and PostgreSQL deployment."""
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import URL
 import time
@@ -8,6 +8,8 @@ from app.core.config import settings
 
 db_url = URL.create('postgresql+psycopg2',username=settings.marketing_db_user,password=settings.marketing_db_password,
                     host=settings.marketing_db_host,port=settings.marketing_db_port,database=settings.marketing_db_name) if settings.marketing_db_host else settings.database_url
+if isinstance(db_url,str) and db_url.startswith('postgresql://'):
+    db_url='postgresql+psycopg2://'+db_url[len('postgresql://'):]
 is_sqlite = str(db_url).startswith('sqlite')
 
 engine = create_engine(db_url, echo=False, pool_pre_ping=True, hide_parameters=True,
