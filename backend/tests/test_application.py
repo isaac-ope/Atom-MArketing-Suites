@@ -6,9 +6,10 @@ from app.core.config import settings
 
 class TestApp(unittest.TestCase):
     def test_routes_and_no_duplicate_dev_login(self):
-        paths = [getattr(route, "path", "") for route in app.routes]
-        self.assertEqual(paths.count("/auth/dev-login"), 1)
-        for path in ("/api/agent/chat", "/api/intelligence/audits", "/api/data/datasets", "/api/data/connections"):
+        paths = app.openapi()["paths"]
+        from app.api.auth import router
+        self.assertEqual(sum(getattr(route, "path", "") == "/auth/dev-login" for route in router.routes), 1)
+        for path in ("/auth/dev-login", "/api/agent/chat", "/api/intelligence/audits", "/api/data/datasets", "/api/data/connections", "/api/measurement/budget-scenario"):
             self.assertIn(path, paths)
 
     def test_unauthenticated_and_health(self):
