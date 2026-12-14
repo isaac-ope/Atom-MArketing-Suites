@@ -34,7 +34,7 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
         try{saved=await save(values);}
         catch(err){status(msg,(err.message||'Could not save.')+(err.requestId?' · Ref '+err.requestId:''),true);return;}
         finally{form.removeAttribute('aria-busy');primary.disabled=false;cancel.disabled=false;d.querySelector('.record-dialog-close').disabled=false;}
-        d.close();await onSaved?.(saved);
+        d.close();try{await onSaved?.(saved);}catch(err){window.AtomUI?.toast('Saved, but the view could not refresh. Reload this workspace.');}
       };
     });
   }

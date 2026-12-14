@@ -13,7 +13,7 @@ import app.main
 from app.core.config import settings
 from app.core.database import Base,get_db
 from app.core.auth import make_session_cookie
-from app.api import growth,lifecycle,delivery,media,research,ecosystem
+from app.api import growth,lifecycle,delivery,media,research,ecosystem,routes
 from app.models.user import User,Organization
 from app.models.lifecycle import Contact,Exposure,Touch,Conversion
 from app.models.delivery import DeliveryJob
@@ -39,7 +39,7 @@ class OSFixture(unittest.TestCase):
                 User(id="other",org_id="b",email="other@example.com",roles=["app_admin"])])
             db.commit()
         api=FastAPI()
-        for r in (growth.router,lifecycle.router,lifecycle.public_router,delivery.router,media.router,research.router,ecosystem.router):api.include_router(r)
+        for r in (growth.router,lifecycle.router,lifecycle.public_router,delivery.router,media.router,research.router,ecosystem.router,routes.router):api.include_router(r)
         def dep():
             with self.Session() as db:yield db
         api.dependency_overrides[get_db]=dep
@@ -58,6 +58,21 @@ class OSFixture(unittest.TestCase):
         r=self.client.post("/api/lifecycle/contacts",json={"email":"lead@example.com","name":"Lead"});self.assertEqual(r.status_code,201,r.text);return r.json()
     def confirm(self,c):
         r=self.client.post("/api/lifecycle/contacts/"+c["id"]+"/consent",json={"expected_revision":c["revision"],"decision":"confirmed","evidence":"Documented permission for test email"});self.assertEqual(r.status_code,200,r.text);return r.json()
+
+class AssistantResearchTests(OSFixture):
+    def test_research_answer_permission_and_saved_evidence(self):
+        with patch('app.services.crowther_search.configured',return_value=True),patch('app.services.crowther_search.call',return_value={'query':'Question','results':[{'id':'S1','url':'https://example.com','title':'Example'}],'answer':{'status':'insufficient_evidence','text':None},'meta':{'partial':True}}) as call:
+            self.login('viewer','a');self.assertEqual(self.client.post('/api/research/answer',json={'query':'Question','confirm_search':True}).status_code,403)
+            self.assertEqual(call.call_count,0);self.login()
+            self.assertEqual(self.client.post('/api/research/answer',json={'query':'Question','confirm_search':False}).status_code,422)
+            response=self.client.post('/api/research/answer',json={'query':'Question','confirm_search':True});self.assertEqual(response.status_code,201,response.text)
+            record=response.json();self.assertEqual(record['report']['answer_status'],'insufficient_evidence');self.assertTrue(record['report']['partial']);self.assertEqual(call.call_args.args[1],'/v1/search')
+            self.login('other','b');self.assertEqual(self.client.get('/api/research/records/'+record['id']).status_code,404)
+    def test_model_commentary_requires_explicit_opt_in(self):
+        from unittest.mock import AsyncMock
+        with patch('app.services.assistant.endpoint',return_value=('https://model.example/v1/chat/completions','test-model','','configured_model')),patch('app.services.assistant.commentary',new_callable=AsyncMock,return_value=('Advisory','configured_model')) as model:
+            r=self.client.post('/api/agent/chat',json={'prompt':'Report'});self.assertEqual(r.status_code,200,r.text);self.assertIsNone(r.json()['model_commentary']);model.assert_not_awaited()
+            r=self.client.post('/api/agent/chat',json={'prompt':'Report','use_model':True});self.assertEqual(r.status_code,200,r.text);self.assertEqual(r.json()['model_commentary'],'Advisory');self.assertEqual(r.json()['execution'],'not_performed');model.assert_awaited_once()
 
 class LifecycleTests(OSFixture):
     def test_contact_table_search_counts_and_tenant_scope(self):
