@@ -2,7 +2,7 @@
 import html,secrets,time
 from fastapi import APIRouter,Depends,HTTPException,Request,Query
 from fastapi.responses import HTMLResponse
-from sqlalchemy import update,func
+from sqlalchemy import update,func,or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.config import settings
@@ -36,9 +36,26 @@ def consent_event(db,contact,decision,evidence,actor,now):
                         evidence=evidence,actor=actor,created_at=now))
 
 @router.get("/contacts")
-def contacts(request:Request,limit:int=Query(100,ge=1,le=200),offset:int=Query(0,ge=0),db:Session=Depends(get_db)):
-    m=current_member(request,db);q=db.query(Contact).filter_by(org_id=m.org_id)
-    return {"items":[contact_view(r) for r in q.order_by(Contact.created_at.desc(),Contact.id).offset(offset).limit(limit).all()]}
+def contacts(request:Request,limit:int=Query(100,ge=1,le=200),offset:int=Query(0,ge=0),
+             search:str=Query("",max_length=160),stage:svc.Stage|None=None,
+             permission:str|None=Query(None,pattern="^(none|confirmed|withdrawn)$"),db:Session=Depends(get_db)):
+    m=current_member(request,db)
+    base=db.query(Contact).filter_by(org_id=m.org_id)
+    counts={name:int(count) for name,count in base.with_entities(Contact.stage,func.count()).group_by(Contact.stage).all()}
+    permissions={name:int(count) for name,count in base.with_entities(Contact.consent,func.count()).group_by(Contact.consent).all()}
+    q=base
+    term=search.strip()
+    if term:q=q.filter(or_(Contact.name.icontains(term,autoescape=True),Contact.email_key.icontains(term,autoescape=True)))
+    if stage:q=q.filter(Contact.stage==stage)
+    if permission:q=q.filter(Contact.consent==permission)
+    total=q.count()
+    return {"items":[contact_view(r) for r in q.order_by(Contact.created_at.desc(),Contact.id.desc()).offset(offset).limit(limit).all()],
+            "total":total,"offset":offset,"limit":limit,"counts":counts,"permissions":permissions,"workspace_total":sum(counts.values())}
+
+@router.get("/contacts/{contact_id}")
+def get_contact(contact_id:str,request:Request,db:Session=Depends(get_db)):
+    m=current_member(request,db)
+    return contact_view(owned(db,Contact,m.org_id,contact_id))
 
 @router.post("/contacts",status_code=201)
 def create_contact(body:svc.ContactInput,request:Request,db:Session=Depends(get_db)):

@@ -272,7 +272,7 @@
     host.replaceChildren(c,listCard,monitor,receipts);
   }
   const ui={api,e,btn,card,status,field,formIn,submit,empty,fail,loading,row,lines,dateText,pct,readJSON,jsonDownload,download,draw,select};
-  const renderers={brand:brandTab,drafts:draftsTab,visibility:visibilityTab,tracking:trackingTab,operations:operationsTab,...window.AtomGrowthExtension(ui),...window.AtomMarketingExperience(ui)};
+  const renderers={brand:brandTab,drafts:draftsTab,visibility:visibilityTab,tracking:trackingTab,operations:operationsTab,...window.AtomGrowthExtension(ui),...window.AtomMarketingExperience(ui),...window.AtomProductWorkspaces(ui)};
   function draw(){
     if(!panel)return;
     const id=++generation;const target=e('div',null,'growth-panel');panel.replaceChildren(target);loading(target);panel.setAttribute('aria-busy','true');
@@ -283,7 +283,9 @@
     if(!renderers[key])return;active=key;
     const group=groups.find(g=>g.includes(key))||[];
     for(const b of tabs.querySelectorAll('button')){const selected=b.dataset.growthTab===key;b.hidden=!group.includes(b.dataset.growthTab);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;}
-    panel.setAttribute('aria-labelledby','growth-tab-'+key);
+    tabs.hidden=true;
+    panel.removeAttribute('role');panel.setAttribute('aria-labelledby','growth-page-title');
+    $('page-growth-workspace').querySelector('.page-title').id='growth-page-title';
     const page=$('page-growth-workspace');page.querySelector('.page-title').textContent=tabDefs.find(x=>x[0]===key)?.[1]||'Marketing';
     page.querySelector('.page-desc').textContent=subtitles[key]||'';
     const help=$('growth-module-help');if(help&&window.AtomDocs){help.href=window.AtomDocs.url(window.AtomDocs.modules[key]);help.setAttribute('aria-label','Learn more about '+page.querySelector('.page-title').textContent+' (opens in new tab)');}
