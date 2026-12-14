@@ -286,9 +286,9 @@
     panel.setAttribute('aria-labelledby','growth-tab-'+key);
     const page=$('page-growth-workspace');page.querySelector('.page-title').textContent=tabDefs.find(x=>x[0]===key)?.[1]||'Marketing';
     page.querySelector('.page-desc').textContent=subtitles[key]||'';
-    for(const nav of document.querySelectorAll('[data-growth-module]')){if(nav.dataset.growthModule===key)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current');}
+    for(const nav of document.querySelectorAll('[data-growth-module]')){if(page.classList.contains('active')&&nav.dataset.growthModule===key)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current');}
     const rootNav=document.querySelector('[data-page="growth-workspace"]');
-    if(key==='brand')rootNav?.setAttribute('aria-current','page');else rootNav?.removeAttribute('aria-current');
+    if(page.classList.contains('active')&&key==='brand')rootNav?.setAttribute('aria-current','page');else rootNav?.removeAttribute('aria-current');
     if(render)draw();
   }
   function init(){

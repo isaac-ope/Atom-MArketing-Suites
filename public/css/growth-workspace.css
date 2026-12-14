@@ -186,3 +186,12 @@ button.overview-metric:hover{border-color:var(--border-strong);box-shadow:var(--
 @media(max-width:900px){.overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.overview-columns{grid-template-columns:minmax(0,1fr);}.overview-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:560px){.growth-form,.report-fields{grid-template-columns:minmax(0,1fr);}.overview-grid,.overview-workflow{grid-template-columns:minmax(0,1fr);}.overview-metric{padding:var(--s-4);}.overview-metric .value{font-size:var(--fs-2xl);}.growth-tabs{gap:var(--s-4);}}
 @media(prefers-reduced-motion:reduce){.growth-panel *, .overview-metric, .workflow-tile{transition:none!important;animation:none!important;}}
+
+/* Visual review: preserve original tokens; improve hierarchy and compact operator density. */
+.growth-overview .overview-metric{padding:var(--s-4);gap:var(--s-1);}
+.growth-overview .overview-columns{align-items:start;}
+.ops-service-grid{grid-template-columns:repeat(4,minmax(0,1fr));}
+.ops-service-grid .overview-metric{padding:var(--s-3);gap:var(--s-2);box-shadow:none;}
+.ops-refresh{display:flex;justify-content:flex-end;}
+@media(max-width:1100px){.ops-service-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:560px){.ops-service-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.ops-service-grid .overview-metric{padding:var(--s-3);}.ops-service-grid .label{font-size:var(--fs-sm);}}

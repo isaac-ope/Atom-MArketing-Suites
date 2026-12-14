@@ -13,6 +13,7 @@ const fs=require('node:fs');
     const go=async key=>{if(key==='brand')await page.locator('[data-page="growth-workspace"]').click();else await page.locator('[data-growth-module="'+key+'"]').click();};
     await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
     await page.getByText('Workspace activity',{exact:true}).waitFor();
+    assert.equal(await page.locator('.sidebar [aria-current="page"]').count(),1);
     await page.screenshot({path:'browser-artifacts/overview-desktop.png',fullPage:true});
     await go('brand');
     await page.locator('[name="brand-name"]').waitFor();

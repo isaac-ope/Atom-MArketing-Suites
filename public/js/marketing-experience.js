@@ -5,7 +5,7 @@
   const human=k=>String(k).replaceAll('_',' ').replace(/^./,x=>x.toUpperCase());
   const number=x=>typeof x==='number'&&Number.isFinite(x)?new Intl.NumberFormat(undefined,{maximumFractionDigits:6}).format(x):x===null||x===undefined?'Not measured':String(x);
   const time=x=>x?new Date(x*1000).toLocaleString():'Not recorded';
-  const good=new Set(['accepted','verified','succeeded','success','ready','completed','observed_recently','active','confirmed']);
+  const good=new Set(['accepted','verified','succeeded','success','ready','completed','observed_recently','active','confirmed','reachable']);
   const warn=new Set(['pending_review','queued','running','partial','stale','uncertain','not_observed','reconciliation_required','interrupted']);
   const bad=new Set(['failed','server_error','failed_preflight','denied']);
   const chip=v=>create('span',human(v),'ops-state '+(good.has(v)?'good':warn.has(v)?'warn':bad.has(v)?'bad':''));
@@ -177,9 +177,9 @@
     async function observability(host){
       const [summary,first]=await Promise.all([api('/api/operations/summary'),api('/api/operations/events?limit=50')]);if(!host.isConnected)return;
       const h=card('Service activity','Workspace record counts and last-observed worker heartbeats, not inferred uptime.');
-      const grid=e('div',null,'overview-grid');grid.append(metric('Database',summary.database,'Readiness query succeeded'));
+      const grid=e('div',null,'overview-grid ops-service-grid');const db=e('div',null,'overview-metric');db.append(e('span','Database','label'),chip(summary.database==='reachable'?'reachable':summary.database),e('span','Readiness query','meta'));grid.append(db);
       for(const w of summary.workers){const c=e('div',null,'overview-metric');c.append(e('span',human(w.service)+' worker','label'),chip(w.state),e('span',w.last_seen?'Last seen '+time(w.last_seen):'No heartbeat recorded','meta'));grid.append(c);}
-      h.append(grid,e('p','Observed at '+time(summary.as_of)+'. HTTP operation history: '+(summary.history_enabled?'enabled':'disabled')+' · retention '+summary.retention_days+' days.','t-meta'),btn('Refresh status',()=>draw()));
+      h.append(grid,e('p','Observed at '+time(summary.as_of)+'. HTTP operation history: '+(summary.history_enabled?'enabled':'disabled')+' · retention '+summary.retention_days+' days.','t-meta'),e('div',null,'ops-refresh'));h.lastChild.append(btn('Refresh status',()=>draw()));
       const queue=card('Workflow outcomes','Counts reflect the current status of durable records in this organisation.');
       const states=Object.entries(summary.records_by_status).flatMap(([k,v])=>Object.entries(v).map(([s,n])=>[human(k),chip(s),number(n)]));
       queue.append(states.length?table(['Workflow','Status','Records'],states):e('p','No workflow records yet.','t-meta'));
@@ -199,7 +199,7 @@
       }
       submit(form,'Filter events',async info=>{const params=new URLSearchParams({limit:'50'});if(kind.value)params.set('kind',kind.value);if(request.value)params.set('request_id',request.value);if(entity.value)params.set('entity_id',entity.value);if(trace.value)params.set('trace_id',trace.value);
         render(await api('/api/operations/events?'+params));status(info,'Showing up to 50 matching events.');});
-      log.append(msg,results);render(first);host.replaceChildren(h,queue,log);
+      log.append(msg,results);render(first);host.replaceChildren(h,log,queue);
     }
     return {settingsOverview,agents,observability};
   };

@@ -89,7 +89,7 @@ class AgentTests(unittest.TestCase):
             self.assertIsNone(agent_worker.claim(db,int(time.time())))
     def test_stop_cancels_pending_work(self):
         a,r=self.queue();id=r.json()["id"]
-        self.assertEqual(self.client.post("/api/agents/"+a["id"]+"/stop").status_code,200)
+        self.assertEqual(self.client.post("/api/agents/"+a["id"]+"/stop",json={}).status_code,200)
         data=self.client.get("/api/agents/runs/"+id).json()
         self.assertEqual(data["run"]["status"],"cancelled")
         self.assertEqual([s["status"] for s in data["steps"]],["skipped","skipped"])
