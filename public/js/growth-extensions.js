@@ -3,7 +3,7 @@ window.AtomGrowthExtension=({api,e,btn,card,status,field,formIn,submit,empty,fai
   const id=x=>encodeURIComponent(x);
   const options=(items,label)=>[['','Select'],...items.map(x=>[x.id,label(x)])];
   const check=(form,label,name)=>{const w=e('label',null,'field-label'),n=e('input');n.type='checkbox';n.name=name;w.append(n,document.createTextNode(' '+label));form.append(w);return n;};
-  const json=(host,value)=>{host.replaceChildren(e('pre',JSON.stringify(value,null,2),'growth-code'));};
+  const json=(host,value)=>window.AtomMarketingReport(host,value);
   const action=(label,callback,host)=>btn(label,async()=>{try{await callback();}catch(error){status(host,error.message,true);}});
   const safeKey=()=>crypto.randomUUID();
   function importCard(title,desc,endpoint,template){
@@ -93,7 +93,7 @@ window.AtomGrowthExtension=({api,e,btn,card,status,field,formIn,submit,empty,fai
     if(!jobs.items.length)receipts.append(e('p','No delivery jobs.','t-meta'));host.replaceChildren(c,journey,social,review,receipts);
   }
   async function research(host){
-    const [records,watches]=await Promise.all([api('/api/research/records'),api('/api/research/competitors')]);if(!host.isConnected)return;
+    const [records,watches,crowther]=await Promise.all([api('/api/research/records'),api('/api/research/competitors'),api('/api/research/crowther/capabilities')]);if(!host.isConnected)return;
     const c=card('Search Console & Analytics','Read reports from an authorised Google property. Tokens are used for this request and not saved.');
     const f=formIn(c),source=field(f,'Source','google-source',{options:[['search_console','Search Console'],['ga4','Google Analytics 4']]}),property=field(f,'Property','google-property',{placeholder:'sc-domain:example.com or numeric GA4 ID'}),token=field(f,'Scoped access token','google-token',{type:'password'}),start=field(f,'Start date','google-start',{type:'date'}),end=field(f,'End date','google-end',{type:'date'});
     submit(f,'Fetch report',async msg=>{try{await api('/api/research/google','POST',{source:source.value,property_id:property.value,access_token:token.value,start_date:start.value,end_date:end.value});status(msg,'Observed report saved.');await draw();}finally{token.value='';}});
@@ -105,7 +105,11 @@ window.AtomGrowthExtension=({api,e,btn,card,status,field,formIn,submit,empty,fai
     const list=card('Saved research','Inspect observed data and limitations.');
     const result=e('div');
     for(const r of records.items)list.append(row(r.title,r.kind.replaceAll('_',' ')+' · '+dateText(r.created_at),action('Open',async()=>{const v=await api('/api/research/records/'+id(r.id));json(result,v);result.append(btn('Export JSON',()=>jsonDownload(v,'research-report.json')));},result)));
-    list.append(result);if(!records.items.length)list.append(e('p','No saved research reports.','t-meta'));host.replaceChildren(c,watch,list);
+    const market=card('Market & competitor research','Search public sources through Crowther Search. Source failures and citations are retained.');
+    if(crowther.configured){const mf=formIn(market),title=field(mf,'Research title','market-title'),category=field(mf,'Category','market-category',{options:crowther.categories.map(x=>[x,x])}),question=field(mf,'Research question','market-query',{multiline:true,maxLength:500});
+      submit(mf,'Collect research',async msg=>{await api('/api/research/crowther','POST',{title:title.value,category:category.value,query:question.value,confirm_search:true});status(msg,'Evidence saved.');await draw();});
+    }else market.append(e('p','Crowther Search is not configured for this organisation.','t-meta'));
+    list.append(result);if(!records.items.length)list.append(e('p','No saved research reports.','t-meta'));host.replaceChildren(market,c,watch,list);
   }
   async function measurement(host){
     const d=await api('/api/lifecycle/contacts');if(!host.isConnected)return;

@@ -4,12 +4,14 @@
   const $=id=>document.getElementById(id);
   const api=(path,method='GET',body,options={})=>window.AtomAPI.request(path,{method,...(body===undefined?{}:{body:JSON.stringify(body)}),...options});
   let panel,tabs,active='brand',generation=0;
-  const tabDefs=[['brand','Brand'],['drafts','Content & pages'],['visibility','AI visibility'],['tracking','Campaign links'],['operations','Data & monitoring'],['research','Search & research'],['pages','Published pages'],['crm','Contacts'],['delivery','Delivery & journeys'],['measurement','Measurement'],['media','Media studio'],['ads','Advertising'],['ecosystem','Atom Connect'],['settings','Settings']];
+  const groups=[['brand','drafts','media','pages'],['research','visibility'],['ads','delivery','crm','tracking'],['measurement','operations','agents','observability'],['ecosystem','settings']];
+  const subtitles={brand:'Set the positioning and voice used throughout your workspace.',drafts:'Create, edit and approve brand-grounded marketing content.',media:'Generate and inspect private creative assets.',pages:'Publish approved pages and measure submitted leads.',research:'Collect organic search, market and competitor evidence.',visibility:'Compare observed answers and citations by source.',ads:'Review evidence and govern campaign changes.',delivery:'Prepare, approve and track outbound delivery.',crm:'Manage contact stages and marketing permission.',tracking:'Build consistent campaign tracking links.',measurement:'Analyze outcomes, experiments and allocation scenarios.',operations:'Connect evidence and monitor scheduled checks.',agents:'Build bounded workflows and inspect each run.',observability:'Inspect worker activity, errors and request correlation.',ecosystem:'Connect to authorized Crowther services.',settings:'Review workspace configuration and service availability.'};
+  const tabDefs=[['brand','Brand'],['drafts','Content & pages'],['visibility','AI visibility'],['tracking','Campaign links'],['operations','Data & monitoring'],['research','Search & research'],['pages','Published pages'],['crm','Contacts'],['delivery','Delivery & journeys'],['measurement','Measurement'],['media','Media studio'],['ads','Advertising'],['ecosystem','Atom Connect'],['settings','Settings'],['agents','Marketing agents'],['observability','Operations center']];
   const types=[['ad_copy','Ad copy'],['social_post','Social post'],['email_sequence','Email sequence'],['landing_page','Landing page'],['seo_brief','SEO brief'],['launch_plan','Launch plan']];
   function e(tag,text,cls){const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=String(text);if(cls)n.className=cls;return n;}
   function btn(text,action,primary=false){const b=e('button',text,'btn '+(primary?'btn-primary':'btn-secondary'));b.type='button';b.onclick=action;return b;}
   function card(title,desc){const c=e('section',null,'card growth-card');c.append(e('h2',title));if(desc)c.append(e('p',desc,'t-meta'));return c;}
-  function status(host,text,error=false){host.className=error?'field-error':'field-help';host.textContent=text;}
+  function status(host,text,error=false){host.className=error?'field-error':'field-help';host.setAttribute('role',error?'alert':'status');host.textContent=text;}
   let fieldCounter=0;
   function field(form,label,name,opts={}){
     const wrap=e('div',null,'growth-field'),lab=e('label',label,'field-label');
@@ -36,15 +38,15 @@
   function submit(form,label,handler){
     const actions=e('div',null,'growth-actions'),b=e('button',label,'btn btn-primary'),msg=e('p',null,'field-help');
     b.type='submit';actions.append(b);form.append(actions,msg);
-    form.onsubmit=async event=>{event.preventDefault();b.disabled=true;status(msg,'Working…');
-      try{await handler(msg);}catch(err){status(msg,err.message||'Could not complete the request. Try again.',true);}
-      finally{b.disabled=false;}};
+    form.onsubmit=async event=>{event.preventDefault();b.disabled=true;form.setAttribute('aria-busy','true');status(msg,'Working…');
+      try{await handler(msg);}catch(err){status(msg,(err.message||'Could not complete the request. Try again.')+(err.requestId?' · Ref '+err.requestId:''),true);}
+      finally{b.disabled=false;form.removeAttribute('aria-busy');}};
     return {b,msg};
   }
   function empty(host,text,actionText,action){
     const box=e('div',null,'empty growth-empty');box.append(e('p',text));if(action)box.append(btn(actionText,action));host.replaceChildren(box);
   }
-  function fail(host,error,retry){empty(host,error?.status===401?'Sign in to your organisation to use these tools.':'Could not load this workspace. Try again.','Try again',retry);}
+  function fail(host,error,retry){empty(host,(error?.status===401?'Sign in to your organisation.':error?.status===403?'Administrator permission is required.':'Could not load this workspace.')+(error?.requestId?' Reference: '+error.requestId:''),'Try again',retry);}
   function loading(host){host.replaceChildren();for(let i=0;i<3;i++)host.append(e('div',null,'skeleton growth-skeleton'));}
   function row(title,meta,action){const r=e('div',null,'row'),body=e('div',null,'grow');body.append(e('div',title,'row-title'),e('div',meta,'row-meta'));r.append(body);if(action)r.append(action);return r;}
   const lines=value=>value.split('\n').map(s=>s.trim()).filter(Boolean);
@@ -166,7 +168,7 @@
     library.append(list);
     const probe=card('Run an AI visibility check','One actual model or search API response. API evidence is separate from consumer product observations. Only the entered question is sent.');
     if(cap.live_visibility_probes){
-      const pf=formIn(probe),provider=field(pf,'Answer source','probe-provider',{options:(cap.visibility_providers||['model_api']).map(x=>[x,x==='openai_search'?'OpenAI web search (metered API)':'Configured model endpoint'])}),name=field(pf,'Study name','probe-title',{maxLength:160}),
+      const pf=formIn(probe),provider=field(pf,'Answer source','probe-provider',{options:(cap.visibility_providers||['model_api']).map(x=>[x,x==='openai_search'?'OpenAI web search (metered API)':x==='crowther_search'?'Crowther Search':'Configured model endpoint'])}),name=field(pf,'Study name','probe-title',{maxLength:160}),
         b=field(pf,'Brand name','probe-brand',{maxLength:160}),domain=field(pf,'Brand domain (optional)','probe-domain',{required:false}), competitor=field(pf,'Competitor (optional)','probe-competitor',{required:false}),competitorDomain=field(pf,'Competitor domain (optional)','probe-competitor-domain',{required:false}),
         q=field(pf,'Question to send','probe-prompt',{multiline:true,maxLength:1500}),lang=field(pf,'Locale label','probe-locale',{placeholder:'en-NG'}),
         it=field(pf,'Question intent','probe-intent',{options:[['discovery','Unbranded discovery'],['comparison','Comparison'],['use_case','Use case'],['brand','Branded'],['informational','Informational']]});
@@ -269,27 +271,37 @@
     if(!runs.items.length)rr.append(e('p','No worker runs recorded.','t-meta'));receipts.append(rr);
     host.replaceChildren(c,listCard,monitor,receipts);
   }
-  const renderers={brand:brandTab,drafts:draftsTab,visibility:visibilityTab,tracking:trackingTab,operations:operationsTab,...window.AtomGrowthExtension({api,e,btn,card,status,field,formIn,submit,empty,fail,loading,row,lines,dateText,pct,readJSON,jsonDownload,download,draw,select})};
+  const ui={api,e,btn,card,status,field,formIn,submit,empty,fail,loading,row,lines,dateText,pct,readJSON,jsonDownload,download,draw,select};
+  const renderers={brand:brandTab,drafts:draftsTab,visibility:visibilityTab,tracking:trackingTab,operations:operationsTab,...window.AtomGrowthExtension(ui),...window.AtomMarketingExperience(ui)};
   function draw(){
     if(!panel)return;
-    const id=++generation;const target=e('div',null,'growth-panel');panel.replaceChildren(target);loading(target);
-    if(!window.AtomState?.apiConnected){empty(target,'Connect to your organisation before using live growth tools.','Try again',draw);return;}
-    Promise.resolve(renderers[active](target)).catch(err=>{if(id===generation)fail(target,err,draw);});
+    const id=++generation;const target=e('div',null,'growth-panel');panel.replaceChildren(target);loading(target);panel.setAttribute('aria-busy','true');
+    if(!window.AtomState?.apiConnected){panel.removeAttribute('aria-busy');empty(target,'Connect to your organisation before using live growth tools.','Try again',draw);return;}
+    Promise.resolve(renderers[active](target)).catch(err=>{if(id===generation)fail(target,err,draw);}).finally(()=>{if(id===generation)panel.removeAttribute('aria-busy');});
   }
-  function select(key){
-    if(!renderers[key])return;active=key;for(const b of tabs.querySelectorAll('button')){const selected=b.dataset.growthTab===key;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;}for(const nav of document.querySelectorAll('[data-growth-module]')){if(nav.dataset.growthModule===key)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current');}draw();
+  function select(key,render=true){
+    if(!renderers[key])return;active=key;
+    const group=groups.find(g=>g.includes(key))||[];
+    for(const b of tabs.querySelectorAll('button')){const selected=b.dataset.growthTab===key;b.hidden=!group.includes(b.dataset.growthTab);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;}
+    const page=$('page-growth-workspace');page.querySelector('.page-title').textContent=tabDefs.find(x=>x[0]===key)?.[1]||'Marketing';
+    page.querySelector('.page-desc').textContent=subtitles[key]||'';
+    for(const nav of document.querySelectorAll('[data-growth-module]')){if(nav.dataset.growthModule===key)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current');}
+    const rootNav=document.querySelector('[data-page="growth-workspace"]');
+    if(key==='brand')rootNav?.setAttribute('aria-current','page');else rootNav?.removeAttribute('aria-current');
+    if(render)draw();
   }
   function init(){
     panel=$('growth-panel');tabs=$('growth-tabs');if(!panel||!tabs)return;
     tabs.setAttribute('role','tablist');
     for(const [key,label] of tabDefs){const b=e('button',label,'tab');b.type='button';b.dataset.growthTab=key;b.setAttribute('role','tab');b.setAttribute('aria-controls','growth-panel');b.setAttribute('aria-selected',String(key===active));b.tabIndex=key===active?0:-1;b.onclick=()=>select(key);tabs.append(b);}
     panel.setAttribute('role','tabpanel');
-    window.AtomGrowthSelect=key=>{window.showPage('growth-workspace');select(key);};
+    window.AtomGrowthSelect=key=>{if(!renderers[key])return;active=key;window.showPage('growth-workspace');};
     const originalPage=window.showPage;
     const aliases={'ads-google':'ads','ads-meta':'ads','ads-tiktok':'ecosystem','ads-linkedin':'ecosystem','social-studio':'drafts','social-calendar':'delivery','social-scheduled':'delivery','social-published':'delivery','social-analytics':'measurement','seo-overview':'research','seo-audit':'research','seo-keywords':'research','seo-rankings':'research','seo-competitors':'research','website-overview':'pages','website-pages':'pages','website-content':'drafts','website-performance':'research','ai-visibility':'visibility','ai-brand':'visibility','ai-competitors':'visibility','ai-citations':'visibility','analytics':'measurement','automations':'operations','integrations':'ecosystem','billing':'settings','settings':'settings'};
     window.showPage=id=>{if(aliases[id]){window.AtomGrowthSelect(aliases[id]);return false;}return originalPage(id);};
-    tabs.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const i=tabDefs.findIndex(x=>x[0]===active);const j=event.key==='Home'?0:event.key==='End'?tabDefs.length-1:(i+(event.key==='ArrowRight'?1:tabDefs.length-1))%tabDefs.length;select(tabDefs[j][0]);tabs.children[j].focus();});
-    document.addEventListener('atom:page',event=>{if(event.detail==='growth-workspace')draw();});
+    tabs.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const buttons=[...tabs.querySelectorAll('button:not([hidden])')];const i=buttons.findIndex(x=>x.dataset.growthTab===active);const j=event.key==='Home'?0:event.key==='End'?buttons.length-1:(i+(event.key==='ArrowRight'?1:buttons.length-1))%buttons.length;select(buttons[j].dataset.growthTab);buttons[j].focus();});
+    select(active,false);
+    document.addEventListener('atom:page',event=>{if(event.detail==='growth-workspace')select(active);else for(const nav of document.querySelectorAll('[data-growth-module]'))nav.removeAttribute('aria-current');});
     document.addEventListener('atom:session',()=>{if($('page-growth-workspace').classList.contains('active'))draw();if(window.AtomState?.apiConnected)renderers.settingsOverview?.($('page-dashboard'));});
     document.addEventListener('atom:page',event=>{if(event.detail==='dashboard'&&window.AtomState?.apiConnected)renderers.settingsOverview?.($('page-dashboard'));});
     if(window.AtomState?.apiConnected)renderers.settingsOverview?.($('page-dashboard'));

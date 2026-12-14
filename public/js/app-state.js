@@ -110,6 +110,8 @@
         try { detail = (await resp.json()).detail; } catch (_) {}
         const error = new Error(typeof detail === 'string' ? detail : 'The request could not be completed.');
         error.status = resp.status;
+        error.requestId = resp.headers.get('X-Request-ID') || null;
+        error.traceId = resp.headers.get('X-Trace-ID') || null;
         throw error;
       }
       return responseType === 'text' ? resp.text() : responseType === 'blob' ? resp.blob() : resp.json();

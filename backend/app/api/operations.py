@@ -12,7 +12,12 @@ from app.models.monitoring import MonitoringRun
 from app.models.execution import ExecutionIntent
 from app.models.research import CompetitorRun
 from app.models.media import MediaJob
-from app.models.agents import AgentRun
+from app.models.agents import AgentRun,AgentDefinition
+from app.models.lifecycle import Contact,LandingRelease
+from app.models.growth import GrowthArtifact,BrandProfile
+from app.models.marketing_data import MarketingDataset
+from app.services.evidence import DatasetInput,total_metrics,quotient
+from collections import defaultdict
 from app.api.marketing_intelligence import current_member,review_permission
 
 router=APIRouter(tags=["operations"])
@@ -55,3 +60,29 @@ def events(request:Request,limit:int=Query(50,ge=1,le=100),before:int|None=Query
     return {"items":[{"id":r.id,"kind":r.entity_kind,"entity_id":r.entity_id,"outcome":r.outcome,"route":r.route,
         "method":r.method,"status_code":r.status_code,"elapsed_ms":r.elapsed_ms,"actor_id":r.actor_id,
         "request_id":r.request_id,"trace_id":r.trace_id,"created_at":r.created_at} for r in rows]}
+
+
+@router.get("/api/operations/overview")
+def overview(request:Request,db:Session=Depends(get_db)):
+    m=current_member(request,db);org=m.org_id
+    def count(model,*predicates):return db.query(func.count()).select_from(model).filter(model.org_id==org,*predicates).scalar()
+    profile=db.get(BrandProfile,org)
+    latest=db.query(MarketingDataset).filter_by(org_id=org).order_by(MarketingDataset.end_date.desc(),MarketingDataset.created_at.desc(),MarketingDataset.id.desc()).first()
+    evidence=None
+    if latest:
+        data=DatasetInput.model_validate(latest.payload)
+        totals=total_metrics(data.rows)
+        grouped=defaultdict(list)
+        for r in data.rows:grouped[r.day].append(r)
+        evidence={"id":latest.id,"provider":latest.provider,"currency":latest.currency,"source":latest.source,
+            "start_date":latest.start_date,"end_date":latest.end_date,"attribution":latest.attribution,
+            "totals":totals,"roas":quotient(totals["conversion_value"],totals["spend"]),
+            "cpa":quotient(totals["spend"],totals["conversions"]),
+            "daily":[{"day":day.isoformat(),**total_metrics(rows)} for day,rows in sorted(grouped.items())]}
+    return {"as_of":int(time.time()),"demo":org=="org-demo-001","brand_saved":profile is not None,
+        "metrics":{"datasets":count(MarketingDataset),"contacts":count(Contact),"published_pages":count(LandingRelease,LandingRelease.active.is_(True)),
+            "content_drafts":count(GrowthArtifact),"agents":count(AgentDefinition,AgentDefinition.enabled.is_(True)),
+            "attention":count(ExecutionIntent,ExecutionIntent.status.in_(["pending_review","reconciliation_required"]))+
+                count(DeliveryJob,DeliveryJob.status=="uncertain")+count(AgentRun,AgentRun.status.in_(["interrupted","failed","partial"]))},
+        "latest_dataset":evidence,"limits":["Only the newest saved dataset is shown; accounts, currencies and attribution definitions are not combined.",
+            "Contact counts do not indicate marketing permission. Attention includes historical failed runs until retained records are reviewed."]}
