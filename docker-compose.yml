@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-atom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-atom}
+      POSTGRES_DB: ${POSTGRES_DB:-atom_marketing}
+    volumes:
+      - atom_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-atom} -d ${POSTGRES_DB:-atom_marketing}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  open-seo:
+    image: ${OPEN_SEO_IMAGE:-ghcr.io/every-app/open-seo:latest}
+    restart: unless-stopped
+    environment:
+      - CLOUDFLARE_INCLUDE_PROCESS_ENV=true
+      - PORT=3001
+      - AUTH_MODE=local_noauth
+      - DATAFORSEO_API_KEY=${DATAFORSEO_API_KEY:-}
+      - TREG_API_TOKEN=${TREG_API_TOKEN:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-change-me-in-production}
+      - VITE_SHOW_DEVTOOLS=false
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - open_seo_data:/app/.wrangler
+
+  atom-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-atom}:${POSTGRES_PASSWORD:-atom}@postgres:5432/${POSTGRES_DB:-atom_marketing}
+      - SESSION_SECRET_KEY=${SESSION_SECRET_KEY:-change-this-to-a-random-secret}
+      - DEBUG=${DEBUG:-true}
+      - FRONTEND_URL=http://localhost:3000
+      - OPENSEO_URL=http://open-seo:3001
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-openai/gpt-4o-mini}
+    ports:
+      - "127.0.0.1:8001:8001"
+
+  atom-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    restart: unless-stopped
+    depends_on:
+      - atom-api
+    ports:
+      - "127.0.0.1:3000:80"
+
+volumes:
+  atom_pg_data:
+  open_seo_data:

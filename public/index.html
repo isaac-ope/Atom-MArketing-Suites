@@ -1,0 +1,1328 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atom Marketing Suite</title>
+<link rel="icon" href="logo/favicon.svg">
+<link rel="stylesheet" href="css/tokens.css">
+<style>
+/* =========================================================================
+   Product-specific CSS: uses only var(--...) tokens. No added colours, sizes
+   or radii. See Crowther Design Standard v1.3.
+   ========================================================================= */
+
+/* ---- Logo lockup ---- */
+.logo { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink); }
+.logo .mark { width: 22px; height: 22px; flex: none; }
+.logo .name { font-size: 17px; font-weight: 600; font-family: Jost, sans-serif; letter-spacing: -0.01em; }
+
+/* ---- Page system ---- */
+.page { display: none; }
+.page.active { display: block; }
+.page-header { padding: 20px 0 16px; }
+.page-header .eyebrow { font-size: var(--fs-xs); color: var(--text-3); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px; }
+.page-header h1 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+.page-desc { color: var(--text-2); margin-top: 4px; max-width: 62ch; }
+
+/* ---- Dashboard stats grid ---- */
+.stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.stat-card { background: var(--surface); border-radius: var(--r-card); padding: 16px 18px; border: 1px solid var(--border); }
+.stat-card .stat-label { font-size: var(--fs-xs); color: var(--text-3); font-weight: 500; margin-bottom: 4px; }
+.stat-card .stat-value { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; }
+.stat-card .stat-change { font-size: var(--fs-sm); margin-top: 2px; }
+.stat-card .stat-change.up { color: var(--success); }
+.stat-card .stat-change.down { color: var(--error); }
+
+/* ---- Section cards ---- */
+.section-card { background: var(--surface); border-radius: var(--r-card); border: 1px solid var(--border); padding: 20px; margin-bottom: 12px; }
+.section-card h2 { font-size: var(--fs-lg); font-weight: 600; margin: 0 0 14px; }
+.section-card h3 { font-size: var(--fs-md); font-weight: 600; margin: 0 0 8px; }
+
+/* ---- Connected accounts ---- */
+.connected-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.connected-item { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-ctl); }
+.connected-item .status-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.connected-item .status-dot.connected { background: var(--success); }
+.connected-item .status-dot.disconnected { background: var(--error); }
+.connected-item .status-dot.pending { background: var(--warning); }
+.connected-item .name { font-size: var(--fs-sm); font-weight: 500; flex: 1; min-width: 0; }
+
+/* ---- Insight cards ---- */
+.insight-card { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-ctl); margin-bottom: 8px; }
+.insight-card:last-child { margin-bottom: 0; }
+.insight-icon { width: 28px; height: 28px; border-radius: var(--r-ctl); background: var(--surface-sunken); display: grid; place-items: center; flex: none; font-size: 14px; }
+.insight-text { flex: 1; min-width: 0; font-size: var(--fs-sm); }
+.insight-text strong { font-weight: 600; display: block; }
+
+/* ---- Activity timeline ---- */
+.activity-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.activity-item:last-child { border-bottom: 0; }
+.activity-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); flex: none; }
+.activity-text { flex: 1; min-width: 0; font-size: var(--fs-sm); }
+.activity-time { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+
+/* ---- Quick actions grid ---- */
+.quick-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.quick-action { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-ctl); background: var(--surface); cursor: pointer; font-size: var(--fs-sm); font-weight: 500; color: var(--text); }
+.quick-action:hover { background: var(--hover); }
+.quick-action .qa-icon { width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--ink); color: var(--on-ink); display: grid; place-items: center; font-size: 14px; flex: none; }
+
+/* ---- AI Agent chat ---- */
+.chat-area { display: flex; flex-direction: column; }
+.chat-messages { flex: 1; min-height: 300px; }
+.chat-msg { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.chat-msg:last-child { border-bottom: 0; }
+.chat-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; font-size: var(--fs-sm); font-weight: 600; flex: none; }
+.chat-avatar.user { background: var(--surface-sunken); color: var(--text); }
+.chat-bubble { flex: 1; min-width: 0; }
+.chat-bubble .name { font-size: var(--fs-sm); font-weight: 600; margin-bottom: 4px; }
+.chat-bubble .text { font-size: var(--fs-base); line-height: 1.6; color: var(--text-2); }
+.chat-bubble .text p { margin: 6px 0; }
+.suggestion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.suggestion-chip { padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--text-2); cursor: pointer; background: var(--surface); }
+.suggestion-chip:hover { border-color: var(--ink); color: var(--ink); }
+
+/* ---- Page sections / placeholders ---- */
+.platform-pages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.platform-card { padding: 20px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+.platform-card .platform-icon { width: 40px; height: 40px; border-radius: var(--r-ctl); display: grid; place-items: center; font-size: 18px; font-weight: 600; margin-bottom: 12px; }
+.platform-card h3 { font-size: var(--fs-md); font-weight: 600; margin: 0 0 4px; }
+.platform-card p { font-size: var(--fs-sm); color: var(--text-2); }
+.platform-status { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: var(--fs-xs); color: var(--text-3); }
+.platform-status .dot { width: 6px; height: 6px; border-radius: 50%; }
+
+/* ---- Content calendar / posts ---- */
+.calendar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.calendar-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+.calendar-week-label { text-align: center; font-size: var(--fs-xs); color: var(--text-3); font-weight: 500; padding: 4px; }
+.calendar-day { aspect-ratio: 1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctl); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: var(--fs-sm); padding: 4px; }
+.calendar-day .day-num { font-weight: 500; }
+.calendar-day .day-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--ink); margin-top: 2px; }
+.calendar-day.today { border-color: var(--ink); }
+.calendar-day.other-month { opacity: 0.4; }
+
+/* ---- Post table ---- */
+.post-row { display: grid; grid-template-columns: 2fr 1fr 1fr 80px; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); align-items: center; font-size: var(--fs-sm); }
+.post-row:first-child { font-weight: 600; color: var(--text-3); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; }
+.post-row:last-child { border-bottom: 0; }
+.post-status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
+.post-status .dot { width: 6px; height: 6px; border-radius: 50%; }
+.post-status .dot.draft { background: var(--text-3); }
+.post-status .dot.scheduled { background: var(--info); }
+.post-status .dot.published { background: var(--success); }
+.post-status .dot.failed { background: var(--error); }
+
+/* ---- Split layout (analytics, SEO) ---- */
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 16px; }
+.metric-card .metric-value { font-size: var(--fs-lg); font-weight: 600; margin-top: 8px; }
+.metric-card .metric-label { font-size: var(--fs-xs); color: var(--text-3); }
+
+/* ---- Settings / integrations ---- */
+.integration-row { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.integration-row:last-child { border-bottom: 0; }
+.integration-row .int-icon { width: 36px; height: 36px; border-radius: var(--r-ctl); background: var(--surface-sunken); display: grid; place-items: center; font-size: 16px; flex: none; }
+.integration-row .int-info { flex: 1; min-width: 0; }
+.integration-row .int-info strong { font-size: var(--fs-sm); font-weight: 600; display: block; }
+.integration-row .int-info span { font-size: var(--fs-xs); color: var(--text-3); }
+
+/* ---- Empty state ---- */
+.empty-state { text-align: center; padding: 48px 20px; color: var(--text-3); }
+.empty-state .empty-icon { font-size: 36px; margin-bottom: 12px; opacity: 0.5; }
+.empty-state h3 { font-size: var(--fs-md); font-weight: 600; color: var(--text-2); margin: 0 0 4px; }
+.empty-state p { font-size: var(--fs-sm); max-width: 40ch; margin: 0 auto; }
+
+/* ---- Tabs ---- */
+.tabs { display: flex; gap: 4px; padding: 4px; background: var(--surface-sunken); border-radius: var(--r-ctl); margin-bottom: 16px; }
+.tab { padding: 6px 14px; border-radius: calc(var(--r-ctl) - 2px); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; color: var(--text-2); border: 0; background: transparent; white-space: nowrap; }
+.tab.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+
+/* ---- Popovers, Search, Workspace Switcher, Modals & Toasts ---- */
+.topbar-center { position: relative; }
+.topbar-right { position: relative; }
+.popover { position: absolute; top: calc(100% + 8px); right: 0; width: 320px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow-panel); z-index: 60; display: none; overflow: hidden; }
+.popover.open { display: block; }
+.search-popover { left: 0; right: auto; width: 100%; max-width: 420px; }
+.workspace-popover { top: auto; bottom: calc(100% + 8px); left: 8px; right: auto; width: calc(var(--sidebar-w) - 16px); }
+.popover-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
+.popover-list { max-height: 280px; overflow-y: auto; padding: 4px; }
+.popover-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: var(--r-ctl); border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; font-size: var(--fs-sm); }
+.popover-item:hover, .popover-item.active { background: var(--hover); }
+.popover-item.unread { background: var(--surface-sunken); }
+.popover-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.popover-item-text strong { font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.popover-item-text small { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.popover-foot { padding: 8px; border-top: 1px solid var(--border); }
+.popover-empty { padding: 20px; text-align: center; font-size: var(--fs-sm); color: var(--text-3); }
+.popover-check { font-size: var(--fs-xs); font-weight: 600; color: var(--ink); }
+.ws-badge { width: 26px; height: 26px; border-radius: var(--r-ctl); background: var(--ink); color: var(--on-ink); display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; flex: none; }
+.btn-link { border: 0; background: transparent; color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; cursor: pointer; padding: 0; }
+.btn-link:hover { color: var(--ink); text-decoration: underline; }
+.sidebar-foot { position: relative; border-top: 1px solid var(--border); padding: 8px; margin-top: auto; }
+.app.collapsed .account-meta { display: none; }
+.atom-modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 16px; z-index: 90; }
+.atom-modal { width: 100%; max-width: 460px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow-panel); overflow: hidden; }
+.atom-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.atom-modal-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+.atom-modal-body { padding: 16px 18px; display: grid; gap: 12px; }
+.atom-modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
+.field-label { display: grid; gap: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); }
+.field-input { width: 100%; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font-size: var(--fs-sm); font-family: inherit; }
+.atom-toast-host { position: fixed; bottom: 20px; right: 20px; display: grid; gap: 8px; z-index: 100; }
+.atom-toast { background: var(--ink); color: var(--on-ink); padding: 10px 14px; border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 500; opacity: 0; transform: translateY(8px); transition: opacity 180ms ease, transform 180ms ease; }
+.atom-toast.open { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ===== Sidebar ===== -->
+  <nav class="sidebar" id="sidebar">
+    <div class="sidebar-inner">
+      <div class="sidebar-header">
+        <a href="#" class="logo" onclick="return showPage('dashboard')">
+          <svg class="mark" viewBox="0 0 32 32" fill="currentColor"><circle cx="16" cy="16" r="16"/></svg>
+          <span class="name">Atom Marketing Suite</span>
+        </a>
+        <button class="btn-icon sidebar-close menu-btn" id="closeSidebar" onclick="drawer(false)" aria-label="Close menu">&times;</button>
+      </div>
+      <div class="nav-group">
+        <button class="nav-item" data-page="dashboard" onclick="showPage('dashboard')" aria-current="page">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>
+          <span>Overview</span>
+        </button>
+        <button class="nav-item" data-page="ai-agent" onclick="showPage('ai-agent')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="4" r="2.5"/><path d="M3 14c0-2.8 2.2-5 5-5s5 2.2 5 5"/><path d="M8 13v3"/><path d="M5 16h6"/></svg>
+          <span>AI Marketing Agent</span>
+        </button>
+      </div>
+      <div class="nav-group-label">Advertising</div>
+      <div class="nav-group">
+        <button class="nav-item" data-page="ads-google" onclick="showPage('ads-google')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="7"/><path d="M5 8h6M8 5v6"/></svg>
+          <span>Google Ads</span>
+        </button>
+        <button class="nav-item" data-page="ads-meta" onclick="showPage('ads-meta')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M2 7h12"/></svg>
+          <span>Meta Ads</span>
+        </button>
+        <button class="nav-item" data-page="ads-tiktok" onclick="showPage('ads-tiktok')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M2 7h12"/></svg>
+          <span>TikTok Ads</span>
+        </button>
+        <button class="nav-item" data-page="ads-linkedin" onclick="showPage('ads-linkedin')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M2 7h12"/></svg>
+          <span>LinkedIn Ads</span>
+        </button>
+      </div>
+      <div class="nav-group-label">Social Media</div>
+      <div class="nav-group">
+        <button class="nav-item" data-page="social-studio" onclick="showPage('social-studio')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>
+          <span>Content Studio</span>
+        </button>
+        <button class="nav-item" data-page="social-calendar" onclick="showPage('social-calendar')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1" y="3" width="14" height="12" rx="1.5"/><path d="M1 7h14M4 1v3M12 1v3"/></svg>
+          <span>Content Calendar</span>
+        </button>
+        <button class="nav-item" data-page="social-scheduled" onclick="showPage('social-scheduled')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M8 5v3l2 2"/></svg>
+          <span>Scheduled Posts</span>
+        </button>
+        <button class="nav-item" data-page="social-published" onclick="showPage('social-published')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 11l3 3 7-9"/></svg>
+          <span>Published Posts</span>
+        </button>
+        <button class="nav-item" data-page="social-analytics" onclick="showPage('social-analytics')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 14h14M4 11V8M8 11V5M12 11V2"/></svg>
+          <span>Social Analytics</span>
+        </button>
+      </div>
+      <div class="nav-group-label">SEO</div>
+      <div class="nav-group">
+        <button class="nav-item" data-page="seo-overview" onclick="showPage('seo-overview')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L15 15"/></svg>
+          <span>SEO Overview</span>
+        </button>
+        <button class="nav-item" data-page="seo-audit" onclick="showPage('seo-audit')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 2l2 2-8 8-4-1 1-4 8-8z"/></svg>
+          <span>Website Audit</span>
+        </button>
+        <button class="nav-item" data-page="seo-keywords" onclick="showPage('seo-keywords')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M6 6h4M6 9h4"/></svg>
+          <span>Keyword Research</span>
+        </button>
+        <button class="nav-item" data-page="seo-rankings" onclick="showPage('seo-rankings')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 14h14M4 11V8M8 11V5M12 11V2"/></svg>
+          <span>Rank Tracking</span>
+        </button>
+        <button class="nav-item" data-page="seo-competitors" onclick="showPage('seo-competitors')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="5" cy="5" r="2.5"/><circle cx="11" cy="5" r="2.5"/><path d="M5 7c-2 0-3.5 1-3.5 3h7"/><path d="M11 7c2 0 3.5 1 3.5 3h-7"/></svg>
+          <span>Competitor Analysis</span>
+        </button>
+      </div>
+      <div class="nav-group-label">Website</div>
+      <div class="nav-group">
+        <button class="nav-item" data-page="website-overview" onclick="showPage('website-overview')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M2 8h12M8 2c2 2 3 4 3 6s-1 4-3 6"/><path d="M8 2c-2 2-3 4-3 6s1 4 3 6"/></svg>
+          <span>Website Overview</span>
+        </button>
+        <button class="nav-item" data-page="website-pages" onclick="showPage('website-pages')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="1" width="12" height="14" rx="1.5"/><path d="M5 5h6M5 8h6M5 11h4"/></svg>
+          <span>Website Pages</span>
+        </button>
+        <button class="nav-item" data-page="website-content" onclick="showPage('website-content')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 2h8v4H4V2zM2 8h12v6H2z"/></svg>
+          <span>Content Management</span>
+        </button>
+        <button class="nav-item" data-page="website-performance" onclick="showPage('website-performance')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 14h14M4 11V8M8 11V5M12 11V2"/></svg>
+          <span>Website Performance</span>
+        </button>
+        <button class="nav-item" data-page="website-scan" onclick="showPage('website-scan')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M8 4v4l3 2"/></svg>
+          <span>Website Scan</span>
+        </button>
+      </div>
+      <div class="nav-group-label">AI Visibility</div>
+      <div class="nav-group">
+        <button class="nav-item" data-page="ai-visibility" onclick="showPage('ai-visibility')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M3.5 3.5l9 9"/></svg>
+          <span>AI Search Monitoring</span>
+        </button>
+        <button class="nav-item" data-page="ai-brand" onclick="showPage('ai-brand')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/><circle cx="8" cy="8" r="2"/></svg>
+          <span>Brand Mentions</span>
+        </button>
+        <button class="nav-item" data-page="ai-competitors" onclick="showPage('ai-competitors')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="5" cy="5" r="2.5"/><circle cx="11" cy="5" r="2.5"/><path d="M5 7c-2 0-3.5 1-3.5 3h7"/><path d="M11 7c2 0 3.5 1 3.5 3h-7"/></svg>
+          <span>Competitor Visibility</span>
+        </button>
+        <button class="nav-item" data-page="ai-citations" onclick="showPage('ai-citations')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M5 3L3 5l2 2M11 3l2 2-2 2"/><path d="M9 14L7 2"/></svg>
+          <span>Citation Tracking</span>
+        </button>
+      </div>
+      <div class="nav-group-label">Platform</div>
+      <div class="nav-group">
+        <button class="nav-item" data-page="analytics" onclick="showPage('analytics')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 14h14M4 11V8M8 11V5M12 11V2"/></svg>
+          <span>Analytics &amp; Reports</span>
+        </button>
+        <button class="nav-item" data-page="automations" onclick="showPage('automations')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg>
+          <span>Automations</span>
+        </button>
+        <button class="nav-item" data-page="integrations" onclick="showPage('integrations')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
+          <span>Integrations</span>
+        </button>
+        <button class="nav-item" data-page="billing" onclick="showPage('billing')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1" y="3" width="14" height="10" rx="1.5"/><circle cx="8" cy="8" r="2.5"/><path d="M12 6v4"/></svg>
+          <span>Billing &amp; Subscription</span>
+        </button>
+        <button class="nav-item" data-page="settings" onclick="showPage('settings')">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg>
+          <span>Settings</span>
+        </button>
+      </div>
+      <div class="sidebar-collapse" onclick="toggleCollapse()">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 4L6 8l4 4"/></svg>
+        <span>Collapse sidebar</span>
+      </div>
+      <div class="sidebar-foot">
+        <button type="button" class="account" id="workspaceSwitcherBtn" onclick="toggleWorkspaceMenu(event)" aria-label="Switch workspace">
+          <span class="ws-badge" id="activeWorkspaceAvatar">BW</span>
+          <span class="account-meta">
+            <strong id="activeWorkspaceName" style="font-size:var(--fs-sm);font-weight:600;display:block">BrightWave Marketing</strong>
+            <small id="activeWorkspacePlan">Growth Plan</small>
+          </span>
+        </button>
+        <div class="popover workspace-popover" id="workspacePopover"></div>
+      </div>
+    </div>
+  </nav>
+  <div class="drawer-scrim" id="scrim" onclick="drawer(false)"></div>
+
+  <!-- ===== Content ===== -->
+  <main class="content">
+    <!-- Top bar -->
+    <header class="topbar">
+      <button class="btn-icon menu-btn" id="menuBtn" onclick="drawer(true)" aria-label="Open menu">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 5h12M3 9h12M3 13h12"/></svg>
+      </button>
+      <div class="topbar-center">
+        <div class="search">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L15 15"/></svg>
+          <input type="text" id="globalSearchInput" placeholder="Search campaigns, posts, pages..." aria-label="Search">
+          <kbd>&#8984;K</kbd>
+        </div>
+        <div class="popover search-popover" id="searchResults"></div>
+      </div>
+      <div class="topbar-right">
+        <button class="btn-icon" onclick="toggleTheme()" aria-label="Toggle dark mode">
+          <svg id="themeIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="3.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M3.5 12.5l1.4-1.4M11.1 4.9l1.4-1.4"/></svg>
+        </button>
+        <button class="btn-icon" id="notifBtn" onclick="toggleNotifications(event)" aria-label="Notifications">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1c-2.8 0-4 2.2-4 4 0 3-1 4-1 4h10s-1-2-1-4c0-1.8-1.2-4-4-4zM6 12c0 1.1.9 2 2 2s2-.9 2-2"/></svg>
+          <span class="badge" id="notifBadge">3</span>
+        </button>
+        <button type="button" class="avatar" id="profileBtn" onclick="toggleProfileMenu(event)" aria-label="Account menu" style="border:0;cursor:pointer">D</button>
+        <div class="popover" id="notifPopover"></div>
+        <div class="popover" id="profilePopover" style="width:240px"></div>
+      </div>
+    </header>
+
+    <div class="page-container">
+
+      <!-- ===== DASHBOARD ===== -->
+      <div class="page active" id="page-dashboard">
+        <div class="page-header">
+          <div class="eyebrow">Sunday, 14 December 2026</div>
+          <h1>Good afternoon, Damzy</h1>
+          <p class="page-desc">Welcome back to BrightWave Marketing. Your marketing accounts are performing well.</p>
+        </div>
+        <div class="section-card" style="margin-bottom:16px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <h2 style="margin:0">Overall Marketing Performance</h2>
+            <button class="btn btn-secondary btn-sm">Last 30 days &darr;</button>
+          </div>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Ad Spend</div>
+              <div class="stat-value">$12,430</div>
+              <div class="stat-change up">&uarr; 8.2% vs last period</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Impressions</div>
+              <div class="stat-value">847K</div>
+              <div class="stat-change up">&uarr; 12.4% vs last period</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Clicks</div>
+              <div class="stat-value">24.1K</div>
+              <div class="stat-change down">&darr; 2.1% vs last period</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Conversions</div>
+              <div class="stat-value">1,847</div>
+              <div class="stat-change up">&uarr; 5.6% vs last period</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Website Visitors</div>
+              <div class="stat-value">43.2K</div>
+              <div class="stat-change up">&uarr; 7.9% vs last period</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Social Engagement</div>
+              <div class="stat-value">18.6K</div>
+              <div class="stat-change up">&uarr; 15.3% vs last period</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Marketing Revenue</div>
+              <div class="stat-value">$84,200</div>
+              <div class="stat-change up">&uarr; 9.4% vs last period</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">ROAS</div>
+              <div class="stat-value">6.8x</div>
+              <div class="stat-change up">&uarr; 1.2x vs last period</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+          <!-- Connected Platforms -->
+          <div class="section-card">
+            <h2>Connected Platforms</h2>
+            <div class="connected-grid" style="grid-template-columns: repeat(2, minmax(0,1fr))">
+              <div class="connected-item"><div class="status-dot connected"></div><span class="name">Google Ads</span></div>
+              <div class="connected-item"><div class="status-dot connected"></div><span class="name">Facebook</span></div>
+              <div class="connected-item"><div class="status-dot connected"></div><span class="name">Instagram</span></div>
+              <div class="connected-item"><div class="status-dot pending"></div><span class="name">TikTok</span></div>
+              <div class="connected-item"><div class="status-dot connected"></div><span class="name">LinkedIn</span></div>
+              <div class="connected-item"><div class="status-dot connected"></div><span class="name">Search Console</span></div>
+              <div class="connected-item"><div class="status-dot connected"></div><span class="name">Google Analytics</span></div>
+              <div class="connected-item"><div class="status-dot disconnected"></div><span class="name">Shopify</span></div>
+            </div>
+          </div>
+
+          <!-- AI Marketing Insights -->
+          <div class="section-card">
+            <h2>AI Marketing Insights</h2>
+            <div class="insight-card">
+              <div class="insight-icon">&uarr;</div>
+              <div class="insight-text"><strong>Google Ads performing well</strong>Your Search campaign is 23% above ROAS target. Consider increasing budget.</div>
+            </div>
+            <div class="insight-card">
+              <div class="insight-icon">!</div>
+              <div class="insight-text"><strong>Campaign needs attention</strong>Meta Ads CPL increased 18% this week. Review audience targeting.</div>
+            </div>
+            <div class="insight-card">
+              <div class="insight-icon">#</div>
+              <div class="insight-text"><strong>SEO opportunity detected</strong>18 keywords moved into positions 4-10. Publish new content to capture traffic.</div>
+            </div>
+            <div class="insight-card">
+              <div class="insight-icon">@</div>
+              <div class="insight-text"><strong>Content recommendation</strong>Your blog traffic is up 34%. Create a follow-up post on related topics.</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+          <!-- Recent Activity -->
+          <div class="section-card">
+            <h2>Recent Activity</h2>
+            <div class="activity-item"><div class="activity-dot"></div><div class="activity-text"><strong>Campaign created</strong> &mdash; Holiday Sale 2026 on Google Ads</div><div class="activity-time">2h ago</div></div>
+            <div class="activity-item"><div class="activity-dot"></div><div class="activity-text"><strong>Post published</strong> &mdash; Product launch teaser on Instagram</div><div class="activity-time">4h ago</div></div>
+            <div class="activity-item"><div class="activity-dot"></div><div class="activity-text"><strong>SEO audit completed</strong> &mdash; Full site scan found 12 issues</div><div class="activity-time">6h ago</div></div>
+            <div class="activity-item"><div class="activity-dot"></div><div class="activity-text"><strong>AI recommendation</strong> &mdash; New content opportunities identified</div><div class="activity-time">8h ago</div></div>
+            <div class="activity-item"><div class="activity-dot" style="background:var(--error)"></div><div class="activity-text"><strong>Scheduled post failed</strong> &mdash; LinkedIn connection issue</div><div class="activity-time">12h ago</div></div>
+            <div class="activity-item"><div class="activity-dot"></div><div class="activity-text"><strong>Account connected</strong> &mdash; TikTok Ads integration</div><div class="activity-time">1d ago</div></div>
+          </div>
+
+          <!-- Quick Actions -->
+          <div class="section-card">
+            <h2>Quick Actions</h2>
+            <div class="quick-actions">
+              <div class="quick-action" onclick="showPage('social-studio')"><div class="qa-icon">A</div>Generate content</div>
+              <div class="quick-action" onclick="showPage('ads-google')"><div class="qa-icon">+</div>Create campaign</div>
+              <div class="quick-action" onclick="showPage('seo-audit')"><div class="qa-icon">#</div>Run SEO audit</div>
+              <div class="quick-action" onclick="showPage('ai-agent')"><div class="qa-icon">AI</div>Ask agent</div>
+              <div class="quick-action" onclick="showPage('social-scheduled')"><div class="qa-icon">S</div>Schedule post</div>
+              <div class="quick-action" onclick="showPage('analytics')"><div class="qa-icon">R</div>Generate report</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card" style="display:flex;align-items:center;justify-content:center;padding:12px 16px;gap:12px;color:var(--text-3);font-size:var(--fs-xs)">
+          <span>Prototype &middot; sample data</span>
+        </div>
+      </div>
+
+      <!-- ===== AI MARKETING AGENT ===== -->
+      <div class="page" id="page-ai-agent">
+        <div class="page-header">
+          <div class="eyebrow">Intelligence Layer</div>
+          <h1>AI Marketing Agent</h1>
+          <p class="page-desc">Your autonomous marketing assistant. Ask anything about your campaigns, content, or strategy.</p>
+        </div>
+        <div class="section-card chat-area">
+          <div class="chat-messages">
+            <div class="chat-msg">
+              <div class="chat-avatar">A</div>
+              <div class="chat-bubble">
+                <div class="name">Atom</div>
+                <div class="text">
+                  <p>Hello Damzy. I've analysed your connected accounts. Here is your weekly summary:</p>
+                  <p>&bull; <strong>Ad performance:</strong> Google Ads is 23% above ROAS target. Facebook CPL increased slightly.<br>
+                  &bull; <strong>Content queue:</strong> 4 posts scheduled for this week across Instagram and LinkedIn.<br>
+                  &bull; <strong>SEO:</strong> 18 keywords improved ranking. Your blog traffic is up 34%.<br>
+                  &bull; <strong>Recommendation:</strong> I can prepare a content plan for next week. Would you like that?</p>
+                </div>
+              </div>
+            </div>
+            <div class="chat-msg">
+              <div class="chat-avatar user">D</div>
+              <div class="chat-bubble">
+                <div class="name">You</div>
+                <div class="text"><p>Yes, please create a content plan and schedule posts for Wednesday and Friday.</p></div>
+              </div>
+            </div>
+            <div class="chat-msg">
+              <div class="chat-avatar">A</div>
+              <div class="chat-bubble">
+                <div class="name">Atom</div>
+                <div class="text">
+                  <p>I'll draft that now. Here is what I'm planning:</p>
+                  <p>&bull; <strong>Wednesday:</strong> Product feature highlight for Instagram (carousel post)<br>
+                  &bull; <strong>Friday:</strong> Industry insights article for LinkedIn (text + link)</p>
+                  <p>I need your approval before scheduling. <button class="btn btn-primary btn-sm" style="margin-top:8px">Review &amp; approve</button></p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="footnote" style="margin-top:12px">Atom can perform approved actions through connected integrations. Review before confirming sensitive operations.</p>
+          <div class="suggestion-chips">
+            <span class="suggestion-chip">Analyse this month's performance</span>
+            <span class="suggestion-chip">Create social content plan</span>
+            <span class="suggestion-chip">SEO opportunity scan</span>
+            <span class="suggestion-chip">Best-performing campaigns</span>
+            <span class="suggestion-chip">Improve conversion rate</span>
+            <span class="suggestion-chip">Generate marketing report</span>
+          </div>
+          <div class="composer" style="margin-top:16px">
+            <textarea rows="1" placeholder="Ask Atom to analyse, create, or recommend something..." aria-label="Ask Atom"></textarea>
+            <div class="composer-tools">
+              <span>Ask Atom anything about your marketing</span>
+              <button class="btn btn-primary btn-sm" style="margin-left:auto">Send</button>
+            </div>
+          </div>
+        </div>
+        <div class="section-card" style="display:flex;align-items:center;justify-content:center;padding:12px 16px;gap:12px;color:var(--text-3);font-size:var(--fs-xs)">
+          <span>Atom can make mistakes. Check important details before approving actions.</span>
+        </div>
+      </div>
+
+      <!-- ===== ADVERTISING PAGES ===== -->
+      <div class="page" id="page-ads-google">
+        <div class="page-header">
+          <div class="eyebrow">Advertising</div>
+          <h1>Google Ads</h1>
+          <p class="page-desc">Manage your Google Ads campaigns, budgets, and performance.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Impressions</div><div class="stat-value">423K</div><div class="stat-change up">&uarr; 5.2%</div></div>
+          <div class="stat-card"><div class="stat-label">Clicks</div><div class="stat-value">12.8K</div><div class="stat-change up">&uarr; 3.1%</div></div>
+          <div class="stat-card"><div class="stat-label">Conversions</div><div class="stat-value">847</div><div class="stat-change up">&uarr; 8.7%</div></div>
+          <div class="stat-card"><div class="stat-label">ROAS</div><div class="stat-value">7.2x</div><div class="stat-change up">&uarr; 1.1x</div></div>
+        </div>
+        <div class="section-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <h2 style="margin:0">Active Campaigns</h2>
+            <button class="btn btn-primary btn-sm">+ New campaign</button>
+          </div>
+          <div class="post-row">
+            <span>Campaign</span><span>Budget</span><span>Impressions</span><span>Status</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Holiday Sale 2026</strong></span><span>$5,000/mo</span><span>215K</span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Active</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Brand Awareness Q4</strong></span><span>$3,200/mo</span><span>142K</span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Active</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Retargeting Flow</strong></span><span>$2,100/mo</span><span>66K</span><span class="post-status"><span class="dot" style="background:var(--warning)"></span>Paused</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-ads-meta">
+        <div class="page-header">
+          <div class="eyebrow">Advertising</div>
+          <h1>Meta Ads</h1>
+          <p class="page-desc">Manage Facebook and Instagram advertising campaigns.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Impressions</div><div class="stat-value">312K</div><div class="stat-change down">&darr; 2.4%</div></div>
+          <div class="stat-card"><div class="stat-label">Clicks</div><div class="stat-value">8.2K</div><div class="stat-change down">&darr; 4.1%</div></div>
+          <div class="stat-card"><div class="stat-label">CPL</div><div class="stat-value">$18.40</div><div class="stat-change down">&darr; 18%</div></div>
+          <div class="stat-card"><div class="stat-label">ROAS</div><div class="stat-value">4.5x</div><div class="stat-change down">&darr; 0.8x</div></div>
+        </div>
+        <div class="section-card">
+          <h2>Active Campaigns</h2>
+          <div class="empty-state">
+            <div class="empty-icon">!</div>
+            <h3>CPL increased 18% this week</h3>
+            <p>Review your audience targeting to improve cost efficiency. Atom can help analyse performance.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-ads-tiktok">
+        <div class="page-header">
+          <div class="eyebrow">Advertising</div>
+          <h1>TikTok Ads</h1>
+          <p class="page-desc">Manage your TikTok advertising campaigns and creative assets.</p>
+        </div>
+        <div class="section-card">
+          <div class="empty-state">
+            <div class="empty-icon">+</div>
+            <h3>Connect TikTok Ads</h3>
+            <p>Connect your TikTok for Business account to start managing campaigns from this dashboard.</p>
+            <button class="btn btn-primary" style="margin-top:12px">Connect account</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-ads-linkedin">
+        <div class="page-header">
+          <div class="eyebrow">Advertising</div>
+          <h1>LinkedIn Ads</h1>
+          <p class="page-desc">Manage LinkedIn Sponsored Content, Text Ads, and InMail campaigns.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Impressions</div><div class="stat-value">98K</div><div class="stat-change up">&uarr; 1.8%</div></div>
+          <div class="stat-card"><div class="stat-label">Clicks</div><div class="stat-value">3.1K</div><div class="stat-change up">&uarr; 0.5%</div></div>
+          <div class="stat-card"><div class="stat-label">Conversions</div><div class="stat-value">124</div><div class="stat-change up">&uarr; 3.2%</div></div>
+          <div class="stat-card"><div class="stat-label">ROAS</div><div class="stat-value">3.8x</div><div class="stat-change up">&uarr; 0.3x</div></div>
+        </div>
+        <div class="section-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <h2 style="margin:0">Active Campaigns</h2>
+            <button class="btn btn-primary btn-sm">+ New campaign</button>
+          </div>
+          <div class="post-row">
+            <span>Campaign</span><span>Budget</span><span>Leads</span><span>Status</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Professional Services Q4</strong></span><span>$1,800/mo</span><span>84</span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Active</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Content Promotion</strong></span><span>$900/mo</span><span>40</span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Active</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== SOCIAL MEDIA PAGES ===== -->
+      <div class="page" id="page-social-studio">
+        <div class="page-header">
+          <div class="eyebrow">Social Media</div>
+          <h1>Content Studio</h1>
+          <p class="page-desc">Create and edit social media content with AI assistance.</p>
+        </div>
+        <div class="section-card">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
+            <div class="tabs">
+              <button class="tab active">Create</button>
+              <button class="tab">Drafts (4)</button>
+              <button class="tab">Templates</button>
+            </div>
+          </div>
+          <div class="platform-pages">
+            <div class="platform-card">
+              <div class="platform-icon" style="background:var(--surface-sunken)">IG</div>
+              <h3>Instagram Post</h3>
+              <p>Create a carousel, story, or single image post with AI-generated captions.</p>
+              <div class="platform-status"><span class="dot" style="background:var(--ink)"></span>AI can generate captions and hashtags</div>
+            </div>
+            <div class="platform-card">
+              <div class="platform-icon" style="background:var(--surface-sunken)">LI</div>
+              <h3>LinkedIn Post</h3>
+              <p>Professional content with industry insights, company updates, or thought leadership.</p>
+              <div class="platform-status"><span class="dot" style="background:var(--ink)"></span>AI can draft from your blog posts</div>
+            </div>
+            <div class="platform-card">
+              <div class="platform-icon" style="background:var(--surface-sunken)">FB</div>
+              <h3>Facebook Post</h3>
+              <p>Engage your audience with updates, offers, and community content.</p>
+              <div class="platform-status"><span class="dot" style="background:var(--ink)"></span>AI can suggest post types</div>
+            </div>
+            <div class="platform-card">
+              <div class="platform-icon" style="background:var(--surface-sunken)">TT</div>
+              <h3>TikTok Video</h3>
+              <p>Short-form video content ideas and scripts for TikTok.</p>
+              <div class="platform-status"><span class="dot" style="background:var(--text-3)"></span>Connect TikTok to enable publishing</div>
+            </div>
+          </div>
+          <div class="composer" style="margin-top:16px">
+            <textarea rows="2" placeholder="Describe the content you want to create and Atom will generate it..." aria-label="Content description"></textarea>
+            <div class="composer-tools">
+              <span>AI content generation</span>
+              <button class="btn btn-primary btn-sm" style="margin-left:auto">Generate</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-social-calendar">
+        <div class="page-header">
+          <div class="eyebrow">Social Media</div>
+          <h1>Content Calendar</h1>
+          <p class="page-desc">Plan and visualise your content schedule across all platforms.</p>
+        </div>
+        <div class="section-card">
+          <div class="calendar-header">
+            <button class="btn btn-secondary btn-sm">&larr; Previous</button>
+            <strong>December 2026</strong>
+            <button class="btn btn-secondary btn-sm">Next &rarr;</button>
+          </div>
+          <div class="calendar-week">
+            <div class="calendar-week-label">Mon</div>
+            <div class="calendar-week-label">Tue</div>
+            <div class="calendar-week-label">Wed</div>
+            <div class="calendar-week-label">Thu</div>
+            <div class="calendar-week-label">Fri</div>
+            <div class="calendar-week-label">Sat</div>
+            <div class="calendar-week-label">Sun</div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">
+            <div class="calendar-day other-month"><span class="day-num">30</span></div>
+            <div class="calendar-day active"><span class="day-num">1</span><span class="day-dot"></span></div>
+            <div class="calendar-day"><span class="day-num">2</span></div>
+            <div class="calendar-day"><span class="day-num">3</span></div>
+            <div class="calendar-day"><span class="day-num">4</span></div>
+            <div class="calendar-day"><span class="day-num">5</span></div>
+            <div class="calendar-day"><span class="day-num">6</span></div>
+            <div class="calendar-day"><span class="day-num">7</span></div>
+            <div class="calendar-day"><span class="day-num">8</span></div>
+            <div class="calendar-day"><span class="day-num">9</span></div>
+            <div class="calendar-day"><span class="day-num">10</span><span class="day-dot"></span></div>
+            <div class="calendar-day"><span class="day-num">11</span></div>
+            <div class="calendar-day"><span class="day-num">12</span></div>
+            <div class="calendar-day"><span class="day-num">13</span></div>
+            <div class="calendar-day today"><span class="day-num">14</span><span class="day-dot" style="background:var(--ink)"></span></div>
+            <div class="calendar-day"><span class="day-num">15</span></div>
+            <div class="calendar-day"><span class="day-num">16</span><span class="day-dot"></span></div>
+            <div class="calendar-day"><span class="day-num">17</span></div>
+            <div class="calendar-day"><span class="day-num">18</span></div>
+            <div class="calendar-day"><span class="day-num">19</span></div>
+            <div class="calendar-day"><span class="day-num">20</span></div>
+            <div class="calendar-day"><span class="day-num">21</span></div>
+            <div class="calendar-day"><span class="day-num">22</span></div>
+            <div class="calendar-day"><span class="day-num">23</span></div>
+            <div class="calendar-day"><span class="day-num">24</span></div>
+            <div class="calendar-day"><span class="day-num">25</span></div>
+            <div class="calendar-day"><span class="day-num">26</span></div>
+            <div class="calendar-day"><span class="day-num">27</span></div>
+            <div class="calendar-day"><span class="day-num">28</span></div>
+            <div class="calendar-day"><span class="day-num">29</span></div>
+            <div class="calendar-day"><span class="day-num">30</span></div>
+            <div class="calendar-day"><span class="day-num">31</span></div>
+            <div class="calendar-day other-month"><span class="day-num">1</span></div>
+          </div>
+          <div style="margin-top:16px">
+            <div class="post-row">
+              <span>Date</span><span>Platform</span><span>Content</span><span>Status</span>
+            </div>
+            <div class="post-row">
+              <span>Wed 10 Dec</span><span>Instagram</span><span>Product feature highlight</span><span class="post-status"><span class="dot draft"></span>Scheduled</span>
+            </div>
+            <div class="post-row">
+              <span>Mon 14 Dec</span><span>LinkedIn</span><span>Industry insights article</span><span class="post-status"><span class="dot draft"></span>Draft</span>
+            </div>
+            <div class="post-row">
+              <span>Wed 16 Dec</span><span>Facebook</span><span>Customer testimonial</span><span class="post-status"><span class="dot draft"></span>Draft</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-social-scheduled">
+        <div class="page-header">
+          <div class="eyebrow">Social Media</div>
+          <h1>Scheduled Posts</h1>
+          <p class="page-desc">Review and manage posts waiting to be published.</p>
+        </div>
+        <div class="section-card">
+          <div class="post-row">
+            <span>Content</span><span>Platform</span><span>Scheduled</span><span>Status</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Product feature highlight</strong></span><span>Instagram</span><span>Wed, 10 Dec &middot; 9:00</span><span class="post-status"><span class="dot scheduled"></span>Scheduled</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Holiday promotion</strong></span><span>Facebook</span><span>Fri, 19 Dec &middot; 12:00</span><span class="post-status"><span class="dot scheduled"></span>Scheduled</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Year in review</strong></span><span>LinkedIn</span><span>Mon, 22 Dec &middot; 8:00</span><span class="post-status"><span class="dot scheduled"></span>Scheduled</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-social-published">
+        <div class="page-header">
+          <div class="eyebrow">Social Media</div>
+          <h1>Published Posts</h1>
+          <p class="page-desc">View the performance of your published content.</p>
+        </div>
+        <div class="section-card">
+          <div class="post-row">
+            <span>Content</span><span>Platform</span><span>Engagement</span><span>Reach</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Behind-the-scenes video</strong></span><span>Instagram</span><span>1,247</span><span>8.3K</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Quarterly update</strong></span><span>LinkedIn</span><span>843</span><span>12.1K</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Product launch teaser</strong></span><span>Instagram</span><span>2,156</span><span>14.7K</span>
+          </div>
+          <div class="post-row">
+            <span><strong>Customer story</strong></span><span>Facebook</span><span>534</span><span>5.2K</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-social-analytics">
+        <div class="page-header">
+          <div class="eyebrow">Social Media</div>
+          <h1>Social Analytics</h1>
+          <p class="page-desc">Track engagement, reach, and growth across all social platforms.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Total Followers</div><div class="stat-value">24.6K</div><div class="stat-change up">&uarr; 3.2%</div></div>
+          <div class="stat-card"><div class="stat-label">Engagement Rate</div><div class="stat-value">4.8%</div><div class="stat-change up">&uarr; 0.6%</div></div>
+          <div class="stat-card"><div class="stat-label">Total Reach</div><div class="stat-value">186K</div><div class="stat-change up">&uarr; 8.4%</div></div>
+          <div class="stat-card"><div class="stat-label">Top Platform</div><div class="stat-value">Instagram</div><div class="stat-change up">42% of engagement</div></div>
+        </div>
+        <div class="split">
+          <div class="section-card">
+            <h2>Platform Comparison</h2>
+            <div style="display:grid;gap:10px">
+              <div style="display:flex;align-items:center;gap:12px;font-size:var(--fs-sm)"><span style="width:80px">Instagram</span><div style="flex:1;height:10px;border-radius:999px;background:var(--surface-sunken)"><div style="width:78%;height:100%;border-radius:999px;background:var(--ink)"></div></div><span style="color:var(--text-3)">78%</span></div>
+              <div style="display:flex;align-items:center;gap:12px;font-size:var(--fs-sm)"><span style="width:80px">LinkedIn</span><div style="flex:1;height:10px;border-radius:999px;background:var(--surface-sunken)"><div style="width:52%;height:100%;border-radius:999px;background:var(--ink)"></div></div><span style="color:var(--text-3)">52%</span></div>
+              <div style="display:flex;align-items:center;gap:12px;font-size:var(--fs-sm)"><span style="width:80px">Facebook</span><div style="flex:1;height:10px;border-radius:999px;background:var(--surface-sunken)"><div style="width:41%;height:100%;border-radius:999px;background:var(--chart-2)"></div></div><span style="color:var(--text-3)">41%</span></div>
+              <div style="display:flex;align-items:center;gap:12px;font-size:var(--fs-sm)"><span style="width:80px">TikTok</span><div style="flex:1;height:10px;border-radius:999px;background:var(--surface-sunken)"><div style="width:23%;height:100%;border-radius:999px;background:var(--chart-3)"></div></div><span style="color:var(--text-3)">23%</span></div>
+            </div>
+          </div>
+          <div class="section-card">
+            <h2>Growth Trend</h2>
+            <div class="empty-state" style="padding:24px">
+              <div class="empty-icon">&uarr;</div>
+              <h3>Steady growth across platforms</h3>
+              <p>Overall engagement increased 15.3% this period. Instagram remains your strongest channel.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== SEO PAGES ===== -->
+      <div class="page" id="page-seo-overview">
+        <div class="page-header">
+          <div class="eyebrow">SEO</div>
+          <h1>SEO Overview</h1>
+          <p class="page-desc">Monitor your search engine performance and identify optimisation opportunities.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Organic Traffic</div><div class="stat-value">43.2K</div><div class="stat-change up">&uarr; 7.9%</div></div>
+          <div class="stat-card"><div class="stat-label">Keywords Tracked</div><div class="stat-value">247</div><div class="stat-change up">&uarr; 12</div></div>
+          <div class="stat-card"><div class="stat-label">Avg Position</div><div class="stat-value">4.8</div><div class="stat-change up">&uarr; 0.3</div></div>
+          <div class="stat-card"><div class="stat-label">Site Health</div><div class="stat-value">87%</div><div class="stat-change down">&darr; 2%</div></div>
+        </div>
+        <div class="split">
+          <div class="section-card">
+            <h2>Top Performing Pages</h2>
+            <div class="post-row"><span>Page</span><span>Traffic</span><span>Position</span><span>Change</span></div>
+            <div class="post-row"><span><strong>/services/digital-marketing</strong></span><span>8.4K</span><span>3</span><span class="post-status"><span class="dot" style="background:var(--success)"></span>+2</span></div>
+            <div class="post-row"><span><strong>/blog/seo-guide-2026</strong></span><span>6.1K</span><span>2</span><span class="post-status"><span class="dot" style="background:var(--success)"></span>+1</span></div>
+            <div class="post-row"><span><strong>/pricing</strong></span><span>4.7K</span><span>5</span><span class="post-status"><span class="dot" style="background:var(--warning)"></span>-1</span></div>
+          </div>
+          <div class="section-card">
+            <h2>Issues Found</h2>
+            <div class="insight-card"><div class="insight-icon">!</div><div class="insight-text"><strong>12 issues detected</strong> in latest site audit. 4 critical, 5 warnings, 3 opportunities.</div></div>
+            <div class="insight-card"><div class="insight-icon">#</div><div class="insight-text"><strong>18 keywords</strong> moved into positions 4-10. Publish new content to capture traffic.</div></div>
+            <div class="insight-card"><div class="insight-icon">@</div><div class="insight-text"><strong>Competitor opportunity:</strong> 3 competitors ranking for your target keywords.</div></div>
+            <button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="showPage('seo-audit')">Run full audit</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-seo-audit">
+        <div class="page-header">
+          <div class="eyebrow">SEO</div>
+          <h1>Website Audit</h1>
+          <p class="page-desc">Scan your website for SEO issues and get actionable recommendations.</p>
+        </div>
+        <div class="section-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+            <h2 style="margin:0">Last Audit: 6 hours ago</h2>
+            <button class="btn btn-primary btn-sm">Run new audit</button>
+          </div>
+          <div class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+            <div class="stat-card"><div class="stat-label">Critical</div><div class="stat-value" style="color:var(--error)">4</div></div>
+            <div class="stat-card"><div class="stat-label">Warnings</div><div class="stat-value" style="color:var(--warning)">5</div></div>
+            <div class="stat-card"><div class="stat-label">Opportunities</div><div class="stat-value" style="color:var(--info)">3</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-seo-keywords">
+        <div class="page-header">
+          <div class="eyebrow">SEO</div>
+          <h1>Keyword Research</h1>
+          <p class="page-desc">Discover keywords that can drive organic traffic to your website.</p>
+        </div>
+        <div class="section-card">
+          <div class="composer" style="margin-bottom:16px">
+            <textarea rows="1" placeholder="Enter a seed keyword to research..." aria-label="Keyword research"></textarea>
+            <div class="composer-tools">
+              <span>AI-powered keyword suggestions</span>
+              <button class="btn btn-primary btn-sm" style="margin-left:auto">Research</button>
+            </div>
+          </div>
+          <div class="empty-state">
+            <div class="empty-icon">#</div>
+            <h3>247 keywords tracked</h3>
+            <p>Enter a seed keyword above to discover new opportunities. Atom can suggest high-value targets.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-seo-rankings">
+        <div class="page-header">
+          <div class="eyebrow">SEO</div>
+          <h1>Rank Tracking</h1>
+          <p class="page-desc">Track your keyword positions in search engine results.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Top 3</div><div class="stat-value">42</div><div class="stat-change up">&uarr; 5</div></div>
+          <div class="stat-card"><div class="stat-label">Top 10</div><div class="stat-value">118</div><div class="stat-change up">&uarr; 8</div></div>
+          <div class="stat-card"><div class="stat-label">Top 30</div><div class="stat-value">87</div><div class="stat-change down">&darr; 3</div></div>
+          <div class="stat-card"><div class="stat-label">Avg Position</div><div class="stat-value">4.8</div><div class="stat-change up">&uarr; 0.3</div></div>
+        </div>
+      </div>
+
+      <div class="page" id="page-seo-competitors">
+        <div class="page-header">
+          <div class="eyebrow">SEO</div>
+          <h1>Competitor Analysis</h1>
+          <p class="page-desc">Analyse competitor SEO strategies and find opportunities.</p>
+        </div>
+        <div class="split">
+          <div class="section-card">
+            <h2>Competitors</h2>
+            <div class="empty-state" style="padding:24px">
+              <div class="empty-icon">+</div>
+              <h3>Add competitors to track</h3>
+              <p>Add your main competitors to compare keyword rankings and backlink profiles.</p>
+              <button class="btn btn-primary btn-sm" style="margin-top:8px">Add competitor</button>
+            </div>
+          </div>
+          <div class="section-card">
+            <h2>Keyword Gap</h2>
+            <div class="insight-card"><div class="insight-icon">#</div><div class="insight-text"><strong>3 competitors</strong> are ranking for keywords you haven't targeted. 12 opportunities identified.</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== WEBSITE PAGES ===== -->
+      <div class="page" id="page-website-overview">
+        <div class="page-header">
+          <div class="eyebrow">Website</div>
+          <h1>Website Overview</h1>
+          <p class="page-desc">Manage your website presence and monitor performance.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Total Pages</div><div class="stat-value">24</div><div class="stat-change">No change</div></div>
+          <div class="stat-card"><div class="stat-label">Monthly Visitors</div><div class="stat-value">43.2K</div><div class="stat-change up">&uarr; 7.9%</div></div>
+          <div class="stat-card"><div class="stat-label">Avg Load Time</div><div class="stat-value">1.8s</div><div class="stat-change up">&uarr; 0.2s</div></div>
+          <div class="stat-card"><div class="stat-label">Bounce Rate</div><div class="stat-value">34%</div><div class="stat-change down">&darr; 2%</div></div>
+        </div>
+      </div>
+
+      <div class="page" id="page-website-pages">
+        <div class="page-header">
+          <div class="eyebrow">Website</div>
+          <h1>Website Pages</h1>
+          <p class="page-desc">View and manage all pages on your website.</p>
+        </div>
+        <div class="section-card">
+          <div class="post-row"><span>Page</span><span>Status</span><span>Last Updated</span><span>Views</span></div>
+          <div class="post-row"><span><strong>Home</strong></span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Published</span><span>2 days ago</span><span>12.4K</span></div>
+          <div class="post-row"><span><strong>About</strong></span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Published</span><span>1 week ago</span><span>3.1K</span></div>
+          <div class="post-row"><span><strong>Services</strong></span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Published</span><span>3 days ago</span><span>8.4K</span></div>
+          <div class="post-row"><span><strong>Blog - New post</strong></span><span class="post-status"><span class="dot draft"></span>Draft</span><span>Today</span><span>--</span></div>
+        </div>
+      </div>
+
+      <div class="page" id="page-website-content">
+        <div class="page-header">
+          <div class="eyebrow">Website</div>
+          <h1>Content Management</h1>
+          <p class="page-desc">Manage blog posts, articles, and website content.</p>
+        </div>
+        <div class="section-card">
+          <div class="composer" style="margin-bottom:16px">
+            <textarea rows="2" placeholder="Ask Atom to generate or update website content..." aria-label="Content request"></textarea>
+            <div class="composer-tools">
+              <span>AI can draft blog posts and page content</span>
+              <button class="btn btn-primary btn-sm" style="margin-left:auto">Generate</button>
+            </div>
+          </div>
+          <div class="post-row"><span>Title</span><span>Author</span><span>Status</span><span>Modified</span></div>
+          <div class="post-row"><span><strong>SEO Guide 2026</strong></span><span>Damzy</span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Published</span><span>1 Dec</span></div>
+          <div class="post-row"><span><strong>Digital Marketing Trends</strong></span><span>Damzy</span><span class="post-status"><span class="dot draft"></span>Draft</span><span>Today</span></div>
+        </div>
+      </div>
+
+      <div class="page" id="page-website-performance">
+        <div class="page-header">
+          <div class="eyebrow">Website</div>
+          <h1>Website Performance</h1>
+          <p class="page-desc">Monitor your website's speed, uptime, and core web vitals.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">LCP</div><div class="stat-value">2.1s</div><div class="stat-change up" style="color:var(--success)">Good</div></div>
+          <div class="stat-card"><div class="stat-label">FID</div><div class="stat-value">42ms</div><div class="stat-change up" style="color:var(--success)">Good</div></div>
+          <div class="stat-card"><div class="stat-label">CLS</div><div class="stat-value">0.08</div><div class="stat-change up" style="color:var(--success)">Good</div></div>
+          <div class="stat-card"><div class="stat-label">Uptime</div><div class="stat-value">99.8%</div><div class="stat-change" style="color:var(--text-3)">Last 30 days</div></div>
+        </div>
+      </div>
+
+      <div class="page" id="page-website-scan">
+        <div class="page-header">
+          <div class="eyebrow">Growth &amp; Onboarding</div>
+          <h1>Website Scan</h1>
+          <p class="page-desc">Run a 5-point diagnostic across Website UX, Speed, Spam, Google Search, and AI Visibility.</p>
+        </div>
+        <div class="section-card">
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <input class="field-input" id="scanUrlInput" value="https://brightwave.com" placeholder="https://yourdomain.com" style="flex:1;min-width:220px" aria-label="Website URL">
+            <button type="button" class="btn btn-primary" onclick="runWebsiteScan()">Run Website Scan</button>
+          </div>
+        </div>
+        <div id="scanResultsArea">
+          <div class="section-card">
+            <div class="empty-state" style="padding:28px 16px">
+              <h3>Ready to scan</h3>
+              <p>Enter any website URL above to estimate revenue at risk and uncover SEO &amp; AI visibility fixes.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== AI VISIBILITY PAGES ===== -->
+      <div class="page" id="page-ai-visibility">
+        <div class="page-header">
+          <div class="eyebrow">AI Visibility</div>
+          <h1>AI Search Monitoring</h1>
+          <p class="page-desc">Monitor how your brand appears in AI-powered search results and chatbots.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">AI Mentions</div><div class="stat-value">342</div><div class="stat-change up">&uarr; 12%</div></div>
+          <div class="stat-card"><div class="stat-label">Sentiment</div><div class="stat-value">Positive</div><div class="stat-change up">86% positive</div></div>
+          <div class="stat-card"><div class="stat-label">ChatGPT Mentions</div><div class="stat-value">124</div><div class="stat-change up">&uarr; 8%</div></div>
+          <div class="stat-card"><div class="stat-label">Bard/Gemini</div><div class="stat-value">89</div><div class="stat-change up">&uarr; 5%</div></div>
+        </div>
+      </div>
+
+      <div class="page" id="page-ai-brand">
+        <div class="page-header">
+          <div class="eyebrow">AI Visibility</div>
+          <h1>Brand Mentions</h1>
+          <p class="page-desc">Track mentions of your brand across the web and social media.</p>
+        </div>
+        <div class="section-card">
+          <div class="post-row"><span>Source</span><span>Mention</span><span>Date</span><span>Sentiment</span></div>
+          <div class="post-row"><span>Twitter</span><span>Loving the new campaign from BrightWave!</span><span>2h ago</span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Positive</span></div>
+          <div class="post-row"><span>Reddit</span><span>Anyone used BrightWave for SEO?</span><span>1d ago</span><span class="post-status"><span class="dot" style="background:var(--info)"></span>Neutral</span></div>
+          <div class="post-row"><span>LinkedIn</span><span>Great insights from BrightWave's latest guide</span><span>3d ago</span><span class="post-status"><span class="dot" style="background:var(--success)"></span>Positive</span></div>
+        </div>
+      </div>
+
+      <div class="page" id="page-ai-competitors">
+        <div class="page-header">
+          <div class="eyebrow">AI Visibility</div>
+          <h1>Competitor Visibility</h1>
+          <p class="page-desc">Compare your AI search visibility against competitors.</p>
+        </div>
+        <div class="section-card">
+          <div class="empty-state">
+            <div class="empty-icon">+</div>
+            <h3>Add competitors to compare</h3>
+            <p>Add competitors to see how your brand stacks up in AI search results.</p>
+            <button class="btn btn-primary btn-sm" style="margin-top:8px">Add competitors</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-ai-citations">
+        <div class="page-header">
+          <div class="eyebrow">AI Visibility</div>
+          <h1>Citation Tracking</h1>
+          <p class="page-desc">Monitor your business citations across directories and AI sources.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Total Citations</div><div class="stat-value">86</div><div class="stat-change up">&uarr; 3</div></div>
+          <div class="stat-card"><div class="stat-label">Accuracy Rate</div><div class="stat-value">94%</div><div class="stat-change up">&uarr; 1%</div></div>
+          <div class="stat-card"><div class="stat-label">Directories</div><div class="stat-value">12</div><div class="stat-change">Active</div></div>
+          <div class="stat-card"><div class="stat-label">Discrepancies</div><div class="stat-value">5</div><div class="stat-change down" style="color:var(--warning)">Needs review</div></div>
+        </div>
+      </div>
+
+      <!-- ===== PLATFORM PAGES ===== -->
+      <div class="page" id="page-analytics">
+        <div class="page-header">
+          <div class="eyebrow">Reports</div>
+          <h1>Analytics &amp; Reports</h1>
+          <p class="page-desc">Generate and view marketing performance reports across all channels.</p>
+        </div>
+        <div class="section-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+            <h2 style="margin:0">Available Reports</h2>
+            <button class="btn btn-primary btn-sm">+ New report</button>
+          </div>
+          <div class="platform-pages">
+            <div class="platform-card">
+              <h3>Monthly Marketing Report</h3>
+              <p>Comprehensive overview of all marketing channels.</p>
+              <div class="platform-status"><span class="dot" style="background:var(--ink)"></span>AI can generate this automatically</div>
+            </div>
+            <div class="platform-card">
+              <h3>Advertising Performance</h3>
+              <p>Ad spend, ROAS, and campaign performance metrics.</p>
+              <div class="platform-status"><span class="dot" style="background:var(--ink)"></span>Updated daily</div>
+            </div>
+            <div class="platform-card">
+              <h3>Social Media Report</h3>
+              <p>Engagement, growth, and content performance.</p>
+              <div class="platform-status"><span class="dot" style="background:var(--ink)"></span>Last generated 3 days ago</div>
+            </div>
+            <div class="platform-card">
+              <h3>SEO Performance</h3>
+              <p>Keyword rankings, traffic, and site health metrics.</p>
+              <div class="platform-status"><span class="dot" style="background:var(--ink)"></span>Auto-generated weekly</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-automations">
+        <div class="page-header">
+          <div class="eyebrow">Platform</div>
+          <h1>Automations</h1>
+          <p class="page-desc">Create and manage automated marketing workflows powered by AI.</p>
+        </div>
+        <div class="section-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+            <h2 style="margin:0">Active Workflows</h2>
+            <button class="btn btn-primary btn-sm">+ New automation</button>
+          </div>
+          <div class="empty-state">
+            <div class="empty-icon">&infin;</div>
+            <h3>No automations yet</h3>
+            <p>Create your first automation to save time on repetitive tasks. Atom can suggest workflows based on your activity.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-integrations">
+        <div class="page-header">
+          <div class="eyebrow">Platform</div>
+          <h1>Integrations</h1>
+          <p class="page-desc">Connect your marketing accounts and tools to the platform.</p>
+        </div>
+        <div class="section-card">
+          <div class="integration-row">
+            <div class="int-icon">G</div>
+            <div class="int-info"><strong>Google Ads</strong><span>Connected &middot; 3 campaigns active</span></div>
+            <span class="post-status"><span class="dot" style="background:var(--success)"></span>Connected</span>
+          </div>
+          <div class="integration-row">
+            <div class="int-icon">M</div>
+            <div class="int-info"><strong>Meta Ads</strong><span>Connected &middot; 2 campaigns active</span></div>
+            <span class="post-status"><span class="dot" style="background:var(--success)"></span>Connected</span>
+          </div>
+          <div class="integration-row">
+            <div class="int-icon">T</div>
+            <div class="int-info"><strong>TikTok Ads</strong><span>Pending connection</span></div>
+            <span class="post-status"><span class="dot" style="background:var(--warning)"></span>Connect</span>
+          </div>
+          <div class="integration-row">
+            <div class="int-icon">L</div>
+            <div class="int-info"><strong>LinkedIn Ads</strong><span>Connected &middot; 2 campaigns active</span></div>
+            <span class="post-status"><span class="dot" style="background:var(--success)"></span>Connected</span>
+          </div>
+          <div class="integration-row">
+            <div class="int-icon">SC</div>
+            <div class="int-info"><strong>Google Search Console</strong><span>Connected &middot; Data syncing</span></div>
+            <span class="post-status"><span class="dot" style="background:var(--success)"></span>Connected</span>
+          </div>
+          <div class="integration-row">
+            <div class="int-icon">GA</div>
+            <div class="int-info"><strong>Google Analytics</strong><span>Connected &middot; Real-time data</span></div>
+            <span class="post-status"><span class="dot" style="background:var(--success)"></span>Connected</span>
+          </div>
+          <div class="integration-row">
+            <div class="int-icon">S</div>
+            <div class="int-info"><strong>Shopify</strong><span>Disconnected</span></div>
+            <span class="post-status"><span class="dot" style="background:var(--error)"></span>Reconnect</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-billing">
+        <div class="page-header">
+          <div class="eyebrow">Platform</div>
+          <h1>Billing &amp; Subscription</h1>
+          <p class="page-desc">Manage your subscription plan, billing details, and invoices.</p>
+        </div>
+        <div class="split">
+          <div class="section-card">
+            <h2>Current Plan</h2>
+            <div style="font-size:var(--fs-xl);font-weight:600;margin:8px 0">Growth Plan</div>
+            <div style="font-size:var(--fs-sm);color:var(--text-2)">$149 / month &middot; Next billing: 15 Jan 2027</div>
+            <button class="btn btn-secondary btn-sm" style="margin-top:12px">Manage plan</button>
+          </div>
+          <div class="section-card">
+            <h2>Usage</h2>
+            <div style="display:grid;gap:10px;margin-top:8px">
+              <div style="display:flex;align-items:center;gap:12px;font-size:var(--fs-sm)"><span style="width:100px">AI queries</span><div style="flex:1;height:10px;border-radius:999px;background:var(--surface-sunken)"><div style="width:42%;height:100%;border-radius:999px;background:var(--ink)"></div></div><span style="color:var(--text-3)">42%</span></div>
+              <div style="display:flex;align-items:center;gap:12px;font-size:var(--fs-sm)"><span style="width:100px">Posts</span><div style="flex:1;height:10px;border-radius:999px;background:var(--surface-sunken)"><div style="width:18%;height:100%;border-radius:999px;background:var(--ink)"></div></div><span style="color:var(--text-3)">18%</span></div>
+              <div style="display:flex;align-items:center;gap:12px;font-size:var(--fs-sm)"><span style="width:100px">Storage</span><div style="flex:1;height:10px;border-radius:999px;background:var(--surface-sunken)"><div style="width:31%;height:100%;border-radius:999px;background:var(--ink)"></div></div><span style="color:var(--text-3)">31%</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="page-settings">
+        <div class="page-header">
+          <div class="eyebrow">Platform</div>
+          <h1>Settings</h1>
+          <p class="page-desc">Configure your account, preferences, and team settings.</p>
+        </div>
+        <div class="section-card">
+          <h2>Account</h2>
+          <div style="display:grid;gap:12px;margin-top:8px">
+            <div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)"><span style="width:120px;color:var(--text-3)">Business name</span><span>BrightWave Marketing</span><button class="btn btn-secondary btn-sm" style="margin-left:auto">Edit</button></div>
+            <div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)"><span style="width:120px;color:var(--text-3)">Email</span><span>damzy@brightwave.com</span><button class="btn btn-secondary btn-sm" style="margin-left:auto">Edit</button></div>
+            <div style="display:flex;align-items:center;gap:12px;padding:8px 0;font-size:var(--fs-sm)"><span style="width:120px;color:var(--text-3)">Timezone</span><span>W. Central Africa (UTC+01:00)</span><button class="btn btn-secondary btn-sm" style="margin-left:auto">Edit</button></div>
+          </div>
+        </div>
+        <div class="section-card">
+          <h2>Team</h2>
+          <div class="empty-state" style="padding:16px">
+            <h3>Manage team members</h3>
+            <p>Invite team members to collaborate on marketing campaigns.</p>
+            <button class="btn btn-primary btn-sm" style="margin-top:8px">Invite member</button>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /page-container -->
+
+    <div class="page-container">
+      <div style="display:flex;align-items:center;justify-content:center;padding:20px 16px;gap:12px;color:var(--text-3);font-size:var(--fs-xs)">
+        <span>Prototype &middot; sample data</span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+/* ---- Navigation ---- */
+const app = document.getElementById('app');
+const sidebar = document.querySelector('.sidebar');
+const scrim = document.getElementById('scrim');
+
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.removeAttribute('aria-current'));
+  const page = document.getElementById('page-' + id);
+  if (page) page.classList.add('active');
+  const navBtn = document.querySelector('.nav-item[data-page="' + id + '"]');
+  if (navBtn) navBtn.setAttribute('aria-current', 'page');
+  drawer(false);
+  return false;
+}
+
+function drawer(open) {
+  sidebar.classList.toggle('open', open);
+  scrim.classList.toggle('open', open);
+}
+
+function toggleCollapse() {
+  app.classList.toggle('collapsed');
+}
+
+function toggleTheme() {
+  const r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('atom_theme', r.dataset.theme);
+  const icon = document.getElementById('themeIcon');
+  if (r.dataset.theme === 'dark') {
+    icon.innerHTML = '<circle cx="8" cy="8" r="3.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M3.5 12.5l1.4-1.4M11.1 4.9l1.4-1.4"/>';
+  } else {
+    icon.innerHTML = '<circle cx="8" cy="8" r="3.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M3.5 12.5l1.4-1.4M11.1 4.9l1.4-1.4"/>';
+  }
+}
+</script>
+<script src="js/app-state.js"></script>
+<script src="js/agent-and-scan.js"></script>
+<script src="js/modules-core.js"></script>
+<script src="js/modules-platform.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Secrets & local environment
+.env
+backend/.env
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local agent / IDE metadata
+.atom/
+.vscode/
+.DS_Store
+Thumbs.db
