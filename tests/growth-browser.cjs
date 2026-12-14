@@ -142,7 +142,7 @@ const fs=require('node:fs');
     await page.locator('#page-ai-agent textarea').press('Enter');
     await page.getByRole('heading',{name:'Campaign performance',exact:true}).waitFor();
     await page.getByRole('table').getByText('Browser campaign',{exact:true}).waitFor();
-    await page.getByText('4×',{exact:true}).waitFor();
+    await page.locator('.chat-kpis').getByText('4×',{exact:true}).waitFor();
     await page.screenshot({path:'browser-artifacts/chat-evidence-desktop.png',fullPage:true});
     await go('agents');
     await page.locator('[name="agent-name"]').fill('Browser agent');

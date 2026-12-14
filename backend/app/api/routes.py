@@ -338,7 +338,7 @@ def assistant_capabilities(request:Request,db:Session=Depends(get_db)):
     member=current_member(request,db);provider=assistant.endpoint()
     return {"model_available":bool(provider),"model":provider[1] if provider else None,
             "model_provider":provider[3] if provider else None,"research_available":crowther_search.configured(member.org_id) and "app_admin" in (member.roles or []),
-            "execution":"read_only","conversation_history":"current_page_only"}
+            "execution":"read_only","conversation_history":"private_durable_threads"}
 
 @router.post("/agent/chat")
 async def agent_chat(body: ChatRequest, request: Request, db: Session = Depends(get_db)):

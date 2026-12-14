@@ -35,7 +35,7 @@ OUTCOMES={"claimed","executing","succeeded","failed","cancelled","interrupted","
           "accepted","verified","reconciliation_required","failed_preflight","reconciled_paused",
           "reconciled_not_paused","reconciled_target","reconciled_other","completed","running","ready","queued","partial","skipped",
           "success","client_error","server_error","denied","blocked","submitting","deleted"}
-KINDS={"monitoring","delivery","competitor","advertising","visibility","media","agent","http"}
+KINDS={"monitoring","delivery","competitor","advertising","visibility","media","agent","http","conversation","crm","connection","campaign_plan"}
 WORKERS={"monitoring","delivery","agent"}
 
 def ids():
