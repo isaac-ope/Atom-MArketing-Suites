@@ -75,59 +75,77 @@
     host.replaceChildren(c);
   }
   async function draftsTab(host){
-    const [profile,caps,data]=await Promise.all([api('/api/growth/brand'),api('/api/growth/capabilities'),api('/api/growth/drafts')]);
+    const [profile,caps,data]=await Promise.all([api('/api/growth/brand'),api('/api/growth/capabilities'),api('/api/growth/drafts?limit=100')]);
     if(!host.isConnected)return;
-    const create=card('Create a draft','Build an editable draft from your brand, offer and campaign objective. Nothing is published.');
-    if(!profile.brand){empty(create,'Save brand context before creating content.','Set up brand',()=>select('brand'));host.replaceChildren(create);return;}
-    const form=formIn(create);
-    const kind=field(form,'Content type','kind',{options:types});
-    const objective=field(form,'Campaign objective','objective',{maxLength:160,placeholder:'Introduce the new service'});
-    const channel=field(form,'Distribution channel','channel',{maxLength:160,placeholder:'Google Ads, newsletter or website'});
-    const offer=field(form,'Offer or message','offer',{multiline:true,maxLength:2000});
-    const cta=field(form,'Call to action','cta',{maxLength:160,placeholder:'Book a demo'});
-    const destination=field(form,'Destination URL','destination',{type:'url',value:profile.brand.website});
-    const method=field(form,'Draft method','draft-method',{options:[['template','Brand template'],...(caps.model_drafts?[['model','Configured AI model']]:[])]});
-    submit(form,'Create draft',async msg=>{
-      const item=await api('/api/growth/drafts','POST',{kind:kind.value,objective:objective.value,channel:channel.value,offer:offer.value,cta:cta.value,destination:destination.value,use_model:method.value==='model'});
-      status(msg,'Draft created.');await openDraft(host,item.id);
-    });
-    const library=card('Draft library','Review and edit your saved content and landing pages.');
-    const list=e('div',null,'growth-list');
-    for(const item of data.items){list.append(row(item.title,item.kind.replaceAll('_',' ')+' · '+item.status+' · '+dateText(item.updated_at),btn('Open',()=>openDraft(host,item.id))));}
-    if(!data.items.length)empty(list,'Your content drafts will appear here.','Create a draft',()=>objective.focus());
-    library.append(list);host.replaceChildren(create,library);
+    const {modalForm,table,pill,action,admin,human}=window.AtomWorkspacePrimitives;
+    const shell=e('div',null,'record-workspace'),head=e('div',null,'record-workspace-head'),text=e('div'),newDraft=action('New draft',create,'btn btn-primary');newDraft.hidden=!admin();
+    text.append(e('h2','Content studio'),e('p','Write, review and reuse brand-grounded content.','t-meta'));head.append(text,newDraft);shell.append(head);
+    if(!profile.brand){const c=card('Set up your brand','Brand context is required for new content.');c.append(btn('Set up brand',()=>select('brand')));shell.append(c);newDraft.disabled=true;}
+    function create(){if(!profile.brand)return;
+      modalForm(host,'Create a draft','Generate editable content from your brand, offer and objective. Nothing is published.',form=>({
+        kind:field(form,'Content type','kind',{options:types}),objective:field(form,'Campaign objective','objective',{maxLength:160,placeholder:'Introduce the new service'}),
+        channel:field(form,'Distribution channel','channel',{maxLength:160,placeholder:'Google Ads, newsletter or website'}),
+        offer:field(form,'Offer or message','offer',{multiline:true,maxLength:2000}),cta:field(form,'Call to action','cta',{maxLength:160,placeholder:'Book a demo'}),
+        destination:field(form,'Destination URL','destination',{type:'url',value:profile.brand.website}),
+        method:field(form,'Draft method','draft-method',{options:[['template','Brand template'],...(caps.model_drafts?[['model','Configured AI model']]:[])]})
+      }),v=>api('/api/growth/drafts','POST',{kind:v.kind.value,objective:v.objective.value,channel:v.channel.value,offer:v.offer.value,cta:v.cta.value,destination:v.destination.value,use_model:v.method.value==='model'}),'Create draft',item=>openDraft(host,item.id));
+    }
+    const library=card('Draft library','Recent saved drafts and approved revisions.'),tools=e('div',null,'record-filter-controls'),q=e('input',null,'input record-search'),kind=e('select',null,'input'),state=e('select',null,'input'),rows=e('div');
+    q.type='search';q.placeholder='Find content';q.setAttribute('aria-label','Search drafts');kind.setAttribute('aria-label','Filter content type');state.setAttribute('aria-label','Filter draft status');
+    for(const [v,t] of [['','All types'],...types])kind.append(new Option(t,v));for(const [v,t] of [['','All statuses'],['draft','Draft'],['approved','Approved']])state.append(new Option(t,v));
+    function render(){const items=data.items.filter(d=>(!kind.value||d.kind===kind.value)&&(!state.value||d.status===state.value)&&d.title.toLowerCase().includes(q.value.toLowerCase().trim()));rows.replaceChildren(items.length?table(['Title','Type','Status','Revision','Updated',''],items.map(d=>[d.title,human(d.kind),pill(human(d.status),d.status==='approved'?'positive':''),d.revision,dateText(d.updated_at),action('Open',()=>openDraft(host,d.id))])):e('p','No matching drafts. Create content to start your library.','t-meta'));}
+    q.oninput=kind.onchange=state.onchange=render;tools.append(q,kind,state);library.append(tools,rows);render();shell.append(library);host.replaceChildren(shell);
   }
-  async function openDraft(host,id){
+  async function openDraft(host,draftId){
     loading(host);
     try{
-      let item=await api('/api/growth/drafts/'+encodeURIComponent(id));if(!host.isConnected)return;
-      const c=card(item.title,item.kind.replaceAll('_',' ')+' · '+item.source.replaceAll('_',' ')+' · '+item.status+' · revision '+item.revision);
-      c.append(btn('Back to drafts',()=>draw()));
-      const form=formIn(c),content=item.content;
-      const title=field(form,'Title','edit-title',{value:content.title,maxLength:160});
-      const headline=field(form,'Headline','edit-headline',{value:content.headline,maxLength:160});
-      const summary=field(form,'Summary','edit-summary',{multiline:true,value:content.summary,maxLength:2000});
-      const sections=content.sections.map((part,i)=>[field(form,'Section '+(i+1)+' heading','section-name-'+i,{value:part.label,maxLength:160}),field(form,'Section '+(i+1)+' text','section-text-'+i,{multiline:true,value:part.text,maxLength:2000})]);
-      const cta=field(form,'Call to action','edit-cta',{value:content.cta,maxLength:160});
-      const destination=field(form,'Destination URL','edit-url',{type:'url',value:content.destination});
-      submit(form,'Save revision',async msg=>{
-        item=await api('/api/growth/drafts/'+encodeURIComponent(id),'PUT',{expected_revision:item.revision,content:{title:title.value,headline:headline.value,summary:summary.value,sections:sections.map(([label,text])=>({label:label.value,text:text.value})),cta:cta.value,destination:destination.value}});
-        status(msg,'Revision '+item.revision+' saved. Review again before use.');
-      });
-      const actions=e('div',null,'growth-actions'),message=e('p',null,'field-help');
-      const review=btn('Approve saved draft',async()=>{review.disabled=true;try{item=await api('/api/growth/drafts/'+encodeURIComponent(id)+'/review','POST',{expected_revision:item.revision,decision:'approve'});status(message,'Approved for manual use. No publication performed.');}catch(err){status(message,err.message,true);}finally{review.disabled=false;}});
-      actions.append(review,btn('Export JSON',()=>jsonDownload(item,'marketing-draft.json')));
+      let item=await api('/api/growth/drafts/'+encodeURIComponent(draftId));if(!host.isConnected)return;
+      const {modal,table,pill,action,admin,human}=window.AtomWorkspacePrimitives;
+      const shell=e('div',null,'record-workspace'),head=e('div',null,'record-workspace-head'),label=e('div'),heading=e('h2',item.title),meta=e('p',null,'t-meta'),headActions=e('div',null,'record-row-actions');
+      label.append(heading,meta);head.append(label,headActions);shell.append(head);
+      const layout=e('div',null,'studio-editor'),editor=card('Edit content','Arrange sections, refine the copy and save a revision.'),preview=card('Live preview','Unsaved preview; published pages use an immutable approved revision.');
+      const form=formIn(editor);form.classList.add('studio-form');
+      const content=item.content,title=field(form,'Title','edit-title',{value:content.title,maxLength:160}),headline=field(form,'Headline','edit-headline',{value:content.headline,maxLength:160}),summary=field(form,'Summary','edit-summary',{multiline:true,value:content.summary,maxLength:2000});
+      const sections=e('div',null,'studio-sections'),parts=[];form.append(sections);
+      const cta=field(form,'Call to action','edit-cta',{value:content.cta,maxLength:160}),destination=field(form,'Destination URL','edit-url',{type:'url',value:content.destination});
+      const add=action('Add content section',()=>{if(parts.length<12){addPart({label:'',text:''});markDirty();}},'btn btn-secondary');form.insertBefore(add,cta.closest('.growth-field'));
+      let dirty=false,previewMode='desktop';
+      const surface=e('div',null,'studio-preview-surface'),frame=e('article',null,'studio-preview-page'),tools=e('div',null,'record-row-actions'),msg=e('p',null,'field-help');
+      const desktop=action('Desktop',()=>{previewMode='desktop';renderPreview();}),mobile=action('Mobile',()=>{previewMode='mobile';renderPreview();});tools.append(desktop,mobile);surface.append(frame);preview.append(tools,surface);
+      let review;
+      function read(){return {title:title.value,headline:headline.value,summary:summary.value,sections:parts.map(x=>({label:x.label.value,text:x.text.value})),cta:cta.value,destination:destination.value};}
+      function metaUpdate(){heading.textContent=item.title;meta.textContent=human(item.kind)+' · '+human(item.status)+' · revision '+item.revision+(dirty?' · Unsaved changes':'');if(review)review.disabled=dirty||!admin();}
+      function markDirty(){dirty=true;metaUpdate();renderPreview();}
+      function renderPreview(){
+        const v=read(),article=e('div',null,'studio-preview-content'),hero=e('header',null,'studio-preview-hero');
+        desktop.setAttribute('aria-pressed',String(previewMode==='desktop'));mobile.setAttribute('aria-pressed',String(previewMode==='mobile'));surface.dataset.viewport=previewMode;
+        hero.append(e('span',v.title||'Untitled','eyebrow'),e('h2',v.headline||'Headline'),e('p',v.summary||'Your summary will appear here.'));
+        if(v.cta)hero.append(e('span',v.cta,'studio-preview-cta'));article.append(hero);
+        for(const p of v.sections){const section=e('section',null,'studio-preview-section');section.append(e('h3',p.label||'Section heading'),e('p',p.text||'Section content'));article.append(section);}
+        if(v.destination)article.append(e('p',v.destination,'t-meta studio-preview-url'));frame.replaceChildren(article);
+      }
+      function refreshOrder(){parts.forEach((p,i)=>{p.caption.textContent='Section '+(i+1);p.up.disabled=i===0||!admin();p.down.disabled=i===parts.length-1||!admin();p.remove.disabled=parts.length<=1||!admin();sections.append(p.box);});add.disabled=parts.length>=12||!admin();}
+      function addPart(part){
+        const box=e('section',null,'studio-section'),bar=e('div',null,'record-workspace-head'),caption=e('strong','Section'),actions=e('div',null,'record-row-actions'),key=crypto.randomUUID();
+        const p={box,caption};function move(by){const i=parts.indexOf(p),j=i+by;if(j<0||j>=parts.length)return;[parts[i],parts[j]]=[parts[j],parts[i]];refreshOrder();markDirty();}
+        p.up=action('↑',()=>move(-1));p.up.setAttribute('aria-label','Move section up');p.down=action('↓',()=>move(1));p.down.setAttribute('aria-label','Move section down');p.remove=action('Remove',()=>{if(parts.length<=1)return;parts.splice(parts.indexOf(p),1);box.remove();refreshOrder();markDirty();});
+        actions.append(p.up,p.down,p.remove);bar.append(caption,actions);box.append(bar);p.label=field(box,'Section heading','section-name-'+key,{value:part.label,maxLength:160});p.text=field(box,'Section text','section-text-'+key,{multiline:true,value:part.text,maxLength:2000});parts.push(p);sections.append(box);refreshOrder();
+      }
+      content.sections.forEach(addPart);form.addEventListener('input',markDirty);
+      const save=submit(form,'Save revision',async info=>{item=await api('/api/growth/drafts/'+encodeURIComponent(draftId),'PUT',{expected_revision:item.revision,content:read()});dirty=false;metaUpdate();status(info,'Revision '+item.revision+' saved. Review again before use.');});save.b.disabled=!admin();
+      review=action('Approve saved draft',async()=>{if(dirty)return;review.disabled=true;try{item=await api('/api/growth/drafts/'+encodeURIComponent(draftId)+'/review','POST',{expected_revision:item.revision,decision:'approve'});status(msg,'Approved for manual use. No publication performed.');metaUpdate();}catch(err){status(msg,err.message,true);}finally{review.disabled=dirty||!admin();}},'btn btn-primary');
+      headActions.append(action('Back to drafts',()=>{if(!dirty||confirm('Discard unsaved edits?'))draw();}),action('Revision history',history),action('Export saved JSON',()=>jsonDownload(item,'marketing-draft.json')),review);
+      function history(){modal(host,'Revision history','Inspect immutable saved revisions. Restoring copies an earlier revision into the editor; it does not modify the saved draft until you save.',(body,d)=>{
+        const target=e('div');body.append(target);api('/api/growth/drafts/'+encodeURIComponent(draftId)+'/revisions').then(data=>{if(!d.isConnected)return;
+          target.replaceChildren(table(['Revision','Status','Saved',''],data.items.map(r=>[r.revision,human(r.status),dateText(r.created_at),action('View',()=>{const detail=e('div',null,'studio-history-preview');detail.append(e('h3',r.content.title),e('strong',r.content.headline),e('p',r.content.summary));for(const s of r.content.sections)detail.append(e('strong',s.label),e('p',s.text));if(admin())detail.append(action('Copy revision to editor',()=>{if(dirty&&!confirm('Replace unsaved changes?'))return;const c=r.content;title.value=c.title;headline.value=c.headline;summary.value=c.summary;cta.value=c.cta;destination.value=c.destination;sections.replaceChildren();parts.length=0;c.sections.forEach(addPart);markDirty();d.close();}));body.querySelector('.studio-history-preview')?.remove();body.append(detail);})])));
+        }).catch(err=>status(target,err.message,true));});}
       if(item.kind==='landing_page'){
-        const previewArea=e('div');
-        const preview=btn('Preview saved page',async()=>{preview.disabled=true;try{
-          const html=await api('/api/growth/drafts/'+encodeURIComponent(id)+'/landing','GET',undefined,{responseType:'text'});
-          const iframe=e('iframe',null,'growth-preview');iframe.title='Landing page preview';iframe.setAttribute('sandbox','');iframe.srcdoc=html;
-          previewArea.replaceChildren(iframe);status(message,'Preview of the saved version.');
-        }catch(err){status(message,err.message,true);}finally{preview.disabled=false;}});
-        actions.append(preview,btn('Download HTML',async()=>{try{download(await api('/api/growth/drafts/'+encodeURIComponent(id)+'/landing','GET',undefined,{responseType:'text'}),'text/html','landing-page.html');}catch(err){status(message,err.message,true);}}));
-        c.append(actions,message,previewArea);
-      }else c.append(actions,message);
-      host.replaceChildren(c);
+        const saved=e('div',null,'record-workspace');
+        const openSaved=action('Preview saved page',async()=>{openSaved.disabled=true;try{const html=await api('/api/growth/drafts/'+encodeURIComponent(draftId)+'/landing','GET',undefined,{responseType:'text'});const iframe=e('iframe',null,'growth-preview');iframe.title='Landing page preview';iframe.setAttribute('sandbox','');iframe.srcdoc=html;saved.replaceChildren(iframe);status(msg,'Preview of the saved version.');}catch(err){status(msg,err.message,true);}finally{openSaved.disabled=false;}});
+        preview.append(openSaved,saved,action('Download saved HTML',async()=>{try{download(await api('/api/growth/drafts/'+encodeURIComponent(draftId)+'/landing','GET',undefined,{responseType:'text'}),'text/html','landing-page.html');}catch(err){status(msg,err.message,true);}}),action('Manage published pages',()=>{if(!dirty||confirm('Discard unsaved changes?'))select('pages');}));
+      }
+      if(!admin())for(const control of form.elements)control.disabled=true;
+      metaUpdate();renderPreview();layout.append(editor,preview);shell.append(msg,layout);host.replaceChildren(shell);
     }catch(err){fail(host,err,()=>draw());}
   }
   async function visibilityTab(host){

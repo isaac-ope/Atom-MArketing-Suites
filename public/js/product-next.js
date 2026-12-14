@@ -132,5 +132,47 @@ window.AtomProductNext=({api,e,btn,card,status,field,formIn,submit,empty,fail,lo
     history.append(runs.items.length?table(['Schedule','Status','Started',''],runs.items.map(r=>[schedules.items.find(s=>s.id===r.schedule_id)?.name||r.schedule_id,pill(human(r.status)),dateText(r.started_at),action('View report',()=>modal(host,'Monitoring report','Saved execution receipt.',(body,d)=>{api('/api/monitoring/runs/'+id(r.id)).then(v=>{if(d.isConnected){window.AtomMarketingReport(body,v);body.append(action('Export',()=>jsonDownload(v,'monitoring-report.json')));}}).catch(err=>status(body,err.message,true));}))])):e('p','No monitoring runs recorded.','t-meta'));
     shell.append(accounts,evidence,monitoring,history);host.replaceChildren(shell);
   }
-  return {ads,operations};
+
+  async function pages(host){
+    const [data,drafts]=await Promise.all([api('/api/lifecycle/pages'),api('/api/growth/drafts?limit=100')]);if(!host.isConnected)return;
+    const shell=e('div',null,'record-workspace'),approved=drafts.items.filter(x=>x.kind==='landing_page'&&x.status==='approved');
+    const publish=action('Publish landing page',openPublish,'btn btn-primary');publish.hidden=!admin();publish.disabled=!data.enabled||!approved.length;
+    shell.append(header('Landing page releases','Publish current approved page revisions and inspect recorded leads.',publish));
+    const info=card('Publish landing pages','Public hosting uses this instance’s /p/ routes. Custom domains require an operator-managed reverse proxy and TLS; no automatic DNS setup is included.');
+    info.append(pill(data.enabled?'Public hosting enabled':'Public hosting disabled'),e('p',approved.length+' approved page drafts are available.','t-meta'),action('Open page editor',()=>select('drafts')));
+    function openPublish(){modalForm(host,'Publish landing page','Optional second variant is randomly assigned per render. Verify the privacy notice before publishing.',f=>({
+      first:field(f,'Approved landing page','publish-draft',{options:options(approved,x=>x.title+' · r'+x.revision)}),
+      second:field(f,'Second variant (optional)','publish-variant',{options:[['','None'],...approved.map(x=>[x.id,x.title+' · r'+x.revision])],required:false}),
+      privacy:field(f,'Privacy notice URL','publish-privacy',{type:'url'})
+    }),v=>{const a=approved.find(x=>x.id===v.first.value),b=approved.find(x=>x.id===v.second.value);if(!a)throw Error('Select approved content');return api('/api/lifecycle/pages','POST',{draft_id:a.id,expected_revision:a.revision,variant_draft_id:b?.id||null,variant_revision:b?.revision||null,privacy_url:v.privacy.value});},'Publish page',()=>draw());}
+    const releases=card('Published releases','Open live releases, inspect conversion reports and unpublish safely.'),notice=e('p',null,'field-help');releases.append(notice);
+    function report(x){modal(host,'Landing page report',x.title,(body,d)=>{api('/api/lifecycle/pages/'+id(x.id)+'/report').then(r=>{if(!d.isConnected)return;body.append(table(['Variant','Renders','Submissions','Submission rate'],r.variants.map(v=>[v.variant+1,v.renders,v.submissions,pct(v.submission_rate)])));for(const v of r.variants)body.append(e('p',v.renders+' renders · '+v.submissions+' submissions · '+pct(v.submission_rate),'t-meta'));for(const l of r.limitations)body.append(e('p',l,'t-meta'));body.append(action('Export report',()=>jsonDownload(r,'page-report.json')));}).catch(err=>status(body,err.message,true));});}
+    releases.append(data.items.length?table(['Page','State','Variants','Created',''],data.items.map(x=>{const a=e('div',null,'record-row-actions');if(x.active){const link=e('a','Open page','btn btn-secondary btn-sm');link.href=x.path;link.target='_blank';link.rel='noopener noreferrer';a.append(link);if(admin())a.append(runButton('Unpublish',async()=>{if(confirm('Unpublish this release? The current URL will no longer accept submissions.')){await api('/api/lifecycle/pages/'+id(x.id)+'/state','POST',{expected_revision:x.revision,active:false});await draw();}},notice));}a.append(action('Report',()=>report(x)));return [x.title,pill(x.active?'Published':'Unpublished',x.active?'positive':''),x.variants,dateText(x.created_at),a];})):e('p','No published releases yet.','t-meta'));
+    shell.append(info,releases);host.replaceChildren(shell);
+  }
+  async function media(host){
+    const [caps,data]=await Promise.all([api('/api/media/capabilities'),api('/api/media/jobs')]);if(!host.isConnected)return;
+    const shell=e('div',null,'record-workspace'),create=action('Generate media',generate,'btn btn-primary');create.hidden=!admin();create.disabled=!caps.configured_kinds.length;
+    shell.append(header('Creative library','Private images and videos generated through configured ComfyUI workflows.',create));
+    const engine=card('Generate creative media','Generated assets are private. Preview and explicitly export them or attach a supported image to a reviewed Facebook post.');
+    engine.append(pill(caps.configured_kinds.length?'Workflows configured':'No configured workflows'),e('p',caps.configured_kinds.length?caps.configured_kinds.map(human).join(' · '):'An operator must configure ComfyUI image/video workflows.','t-meta'));shell.append(engine);
+    function generate(){modalForm(host,'Generate media','Your prompt will be sent to the configured generation service.',form=>({kind:field(form,'Media type','media-kind',{options:caps.configured_kinds.map(x=>[x,human(x)])}),prompt:field(form,'Creative prompt','media-prompt',{multiline:true,maxLength:2500,rows:5})}),v=>api('/api/media/jobs','POST',{kind:v.kind.value,prompt:v.prompt.value,request_key:crypto.randomUUID(),confirm_generation:true}),'Generate media',()=>draw());}
+    const library=card('Generated assets','Search private assets or refresh job receipts.'),search=e('input',null,'input record-search'),kind=selectControl('Filter media type',[['','All media'],['image','Images'],['video','Videos']]),state=selectControl('Filter media state',[['','All states'],...['ready','queued','uncertain','submitting','deleted'].map(x=>[x,human(x)])]),grid=e('div',null,'creative-gallery'),msg=e('p',null,'field-help'),pager=e('div',null,'record-pagination'),range=e('span',null,'t-meta');let offset=0,serial=0;
+    search.type='search';search.placeholder='Search creative prompts';search.setAttribute('aria-label','Search media');const prev=action('Previous',()=>{offset=Math.max(0,offset-12);render();}),next=action('Next',()=>{offset+=12;render();});pager.append(range,prev,next);library.append(toolrow(search,kind,state),msg,grid,pager);shell.append(library);host.replaceChildren(shell);
+    function preview(item){modal(host,'Creative asset',item.prompt,(body,d)=>{
+      const content=e('div');body.append(content);let url;d.addEventListener('close',()=>{if(url)URL.revokeObjectURL(url);});
+      api('/api/media/jobs/'+id(item.id)+'/content','GET',undefined,{responseType:'blob'}).then(blob=>{if(!d.isConnected)return;url=URL.createObjectURL(blob);const n=e(blob.type.startsWith('video/')?'video':'img',null,'growth-media');n.src=url;if(n.tagName==='VIDEO')n.controls=true;else n.alt='Generated marketing asset';const a=e('a','Download asset','btn btn-primary');a.href=url;a.download='generated.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm'}[blob.type]||'bin');content.replaceChildren(n,a);}).catch(err=>status(content,err.message,true));
+    });}
+    function render(){
+      const generation=++serial,items=data.items.filter(x=>(!kind.value||x.kind===kind.value)&&(!state.value||x.status===state.value)&&x.prompt.toLowerCase().includes(search.value.toLowerCase().trim()));grid.replaceChildren();
+      const subset=items.slice(offset,offset+12);
+      for(const item of subset){const c=e('article',null,'card creative-tile'),thumb=e('div',null,'creative-thumbnail'),placeholder=e('span',item.kind==='image'?'Image':'Video','t-meta');thumb.append(placeholder);
+        if(item.status==='ready'&&item.kind==='image'){api('/api/media/jobs/'+id(item.id)+'/thumbnail','GET',undefined,{responseType:'blob'}).then(blob=>{if(generation!==serial||!thumb.isConnected)return;const url=URL.createObjectURL(blob),img=e('img');img.alt='Generated image thumbnail';img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;thumb.replaceChildren(img);}).catch(()=>{});}
+        const title=e('p',item.prompt.slice(0,130),'creative-prompt'),actions=e('div',null,'record-row-actions');if(item.status==='ready')actions.append(action('Preview',()=>preview(item)));if(admin()&&['queued','submitting'].includes(item.status))actions.append(runButton('Refresh',async()=>{await api('/api/media/jobs/'+id(item.id)+'/refresh','POST',{});await draw();},msg));if(admin()&&!['queued','submitting','deleted'].includes(item.status))actions.append(runButton('Delete',async()=>{if(confirm('Delete the asset bytes? The generation receipt is retained.')){await api('/api/media/jobs/'+id(item.id),'DELETE',{});await draw();}},msg));c.append(thumb,pill(human(item.status)),title,e('p',dateText(item.created_at),'t-meta'),actions);grid.append(c);}
+      if(!subset.length)grid.append(e('p','No matching creative assets.','t-meta'));range.textContent=items.length?(offset+1)+'–'+Math.min(offset+12,items.length)+' of '+items.length:'0 assets';prev.disabled=offset===0;next.disabled=offset+12>=items.length;
+    }
+    search.oninput=kind.onchange=state.onchange=()=>{offset=0;render();};render();
+  }
+
+  return {ads,operations,pages,media};
 };

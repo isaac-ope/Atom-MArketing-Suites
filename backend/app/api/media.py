@@ -91,3 +91,21 @@ def delete(id:str,request:Request,db:Session=Depends(get_db)):
     if r.status in ("submitting","queued"):raise HTTPException(409,"Generation is still running")
     # Keep the unique request receipt; deleting the bytes must not allow duplicate generation.
     r.content=None;r.size=None;r.status="deleted";record_transition(db,m.org_id,'media',r.id,'deleted',m.id);db.commit();return view(r)
+
+
+@router.get("/jobs/{id}/thumbnail")
+def thumbnail(id:str,request:Request,db:Session=Depends(get_db)):
+    """Small bounded previews; never serve an untrusted image format as HTML."""
+    from io import BytesIO
+    from PIL import Image,ImageOps,UnidentifiedImageError
+    m=current_member(request,db);r=owned(db,MediaJob,m.org_id,id)
+    if r.status!="ready" or r.kind!="image" or not r.content or len(r.content)>16*1024*1024:
+        raise HTTPException(404,"Image preview unavailable")
+    try:
+        with Image.open(BytesIO(r.content),formats=["JPEG","PNG","WEBP","GIF"]) as img:
+            if img.width*img.height>20000000:raise ValueError("Image dimensions exceed preview bounds")
+            img.thumbnail((480,320),Image.Resampling.LANCZOS)
+            out=BytesIO();ImageOps.exif_transpose(img).convert("RGB").save(out,format="JPEG",quality=82)
+    except (ValueError,OSError,UnidentifiedImageError,Image.DecompressionBombError):
+        raise HTTPException(422,"Image preview could not be decoded safely") from None
+    return Response(out.getvalue(),media_type="image/jpeg",headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
