@@ -174,5 +174,56 @@ window.AtomProductNext=({api,e,btn,card,status,field,formIn,submit,empty,fail,lo
     search.oninput=kind.onchange=state.onchange=()=>{offset=0;render();};render();
   }
 
-  return {ads,operations,pages,media};
+
+  async function ecosystem(host){
+    const cap=await api('/api/ecosystem/capabilities');if(!host.isConnected)return;
+    const shell=e('section',null,'record-workspace'),heading=header('Atom Connect','Authorize accounts in the connector directory, then inspect their actual status and run approved reads.');
+    const c=card('Marketing connectors','Authorization is handled by the Crowther broker. This workspace never stores provider credentials or access leases.');
+    shell.append(heading,c);
+    if(!cap.configured){c.append(pill('Not configured'),e('p','Your operator must configure Crowther SSO, the Atom Connect endpoint, introspection and your verified organisation tenancy.','t-meta'));host.replaceChildren(shell);return;}
+    const grid=e('div',null,'connector-grid'),notice=e('p',null,'field-help'),output=card('Connector results','Only the result of your authorized request is shown here. It is not saved as organisation-wide evidence.'),result=e('div');
+    let states={};
+    function link(text,url){const a=e('a',text,'btn btn-secondary btn-sm');a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
+    function leaseDialog(title,description,build,perform,done){
+      modalForm(host,title,description,form=>{const token=field(form,'Crowther access lease','atom-lease',{type:'password'});token.autocomplete='off';return {token,...build(form)};},async v=>{try{return await perform(v);}finally{v.token.value='';}},'Continue',done);
+    }
+    function inspect(){leaseDialog('Inspect connector accounts','Use a current lease for your own Crowther identity and tenancy. Do not enter a provider API key.',()=>({}),v=>api('/api/ecosystem/states','POST',{lease:v.token.value}),r=>{states=r.connectors||{};render();status(notice,'Connector states refreshed. Missing states are not verified connections.');});}
+    function command(p,command){leaseDialog(command==='disconnect'?'Disconnect connector':'Refresh connector',command==='disconnect'?'Disconnecting affects this Crowther connector across apps using the same identity. Remote revocation may be unconfirmed.':'Ask Atom Connect to refresh the selected account.',()=>({}),v=>api('/api/ecosystem/connection-command','POST',{lease:v.token.value,provider_id:p,command}),r=>{states={...states,[p]:{status:r.status}};render();status(notice,r.ok?'Broker returned '+r.status+(r.remote_revocation?' · Remote revocation: '+r.remote_revocation:''):'Broker returned '+r.status+'; inspect accounts again.');});}
+    const fields={
+      search:[['customer_id','Customer ID'],['query','GAQL report query','text'],['login_customer_id','Manager customer ID','optional']],
+      get_property:[['property_id','Property ID']],
+      run_report:[['property_id','Property ID'],['body','GA4 report body','json']],
+      get_site:[['site_url','Search Console property']],
+      query_search_analytics:[['site_url','Search Console property'],['body','Search Analytics report body','json']],
+      inspect_url:[['site_url','Search Console property'],['inspection_url','URL to inspect']],
+      list_sitemaps:[['site_url','Search Console property']],
+      get_advertiser:[['advertiser_id','Advertiser ID']],
+      list_campaigns:[['advertiser_id','Advertiser ID']],
+      get_report:[['advertiser_id','Advertiser ID'],['body','TikTok report body','json']],
+      get_organization:[['organization_id','LinkedIn organization ID']],
+      list_posts:[['organization_id','LinkedIn organization ID']],
+      get_follower_statistics:[['organization_id','LinkedIn organization ID']],
+      get_share_statistics:[['organization_id','LinkedIn organization ID']]
+    };
+    function read(p){
+      modal(host,'Read '+providerLabel(p),'Actions are restricted to the broker’s approved read contract.',(body,d)=>{
+        const f=formIn(body),token=field(f,'Crowther access lease','atom-lease',{type:'password'}),act=field(f,'Read action','atom-action',{options:cap.read_actions[p].map(x=>[x,human(x)])}),args=e('div',null,'growth-form');token.autocomplete='off';f.append(args);
+        let inputs=[];
+        function configure(){args.replaceChildren();inputs=(fields[act.value]||[]).map(([key,label,type])=>[key,type,field(args,label,'atom-'+key,{multiline:type==='json'||type==='text',required:type!=='optional',value:type==='json'?'{}':undefined})]);}
+        act.onchange=configure;configure();
+        submit(f,'Run read action',async msg=>{try{const input={};for(const [key,type,control] of inputs){if(!control.value&&type==='optional')continue;input[key]=type==='json'?JSON.parse(control.value):control.value;}const r=await api('/api/ecosystem/read','POST',{lease:token.value,provider_id:p,action_id:act.value,input});result.replaceChildren();window.AtomMarketingReport(result,r);result.append(action('Export response',()=>jsonDownload(r,'connector-report.json')));d.close();}finally{token.value='';}});
+      });
+    }
+    function render(){grid.replaceChildren();for(const p of Object.keys(cap.read_actions)){
+      const st=states[p],tile=e('article',null,'card connector-tile'),actions=e('div',null,'record-row-actions');
+      tile.append(e('h3',providerLabel(p),'report-title'),pill(st?human(st.status):'Not inspected',st&&['ready','connected'].includes(st.status)?'positive':''),e('p',st?.account_label||'Authorize an account in Atom Connect.','t-meta'));
+      if(st?.last_checked_at)tile.append(e('p','Broker check: '+st.last_checked_at,'t-meta'));
+      actions.append(link(st?'Manage authorization':'Connect account',cap.connect_urls[p]),action('Read data',()=>read(p)));
+      if(st){actions.append(action('Refresh',()=>command(p,'refresh')));if(!['disconnected','authorize_account','not_connected'].includes(st.status))actions.append(action('Disconnect',()=>command(p,'disconnect')));}
+      tile.append(actions);grid.append(tile);
+    }}
+    const controls=e('div',null,'record-row-actions');controls.append(link('Open connector directory',cap.directory_url),action('Inspect my accounts',inspect,'btn btn-primary'));c.append(controls,notice,grid);output.append(result);shell.append(output);render();host.replaceChildren(shell);
+  }
+
+  return {ads,operations,pages,media,ecosystem};
 };

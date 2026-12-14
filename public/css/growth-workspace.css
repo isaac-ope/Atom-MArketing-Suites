@@ -352,3 +352,5 @@ button.overview-metric:hover{border-color:var(--border-strong);box-shadow:var(--
 .creative-tile>.record-pill{justify-self:start}
 .creative-prompt{font-weight:500;overflow-wrap:anywhere}
 @media(max-width:1000px){.studio-editor{grid-template-columns:minmax(0,1fr)}}
+
+.connector-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--s-3)}.connector-tile{padding:var(--s-4);display:grid;align-content:start;justify-items:start;gap:var(--s-3);min-width:0}.connector-tile .record-row-actions{flex-wrap:wrap}.connector-tile .report-title{margin:0}
