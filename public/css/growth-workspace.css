@@ -314,3 +314,10 @@ button.overview-metric:hover{border-color:var(--border-strong);box-shadow:var(--
 @media(max-width:560px){.atom-chat-workspace{padding:var(--s-3)}.chat-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .chat-history-bar{display:grid;gap:var(--s-2);padding-bottom:var(--s-4);border-bottom:1px solid var(--border)}.chat-history-tools{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap}.chat-history-tools select{width:auto;flex:1;min-width:min(100%,var(--settings-nav))}.chat-evidence-selector[hidden]{display:none}.chat-workspace-group{display:grid;gap:var(--s-2);padding:var(--s-3) 0;border-bottom:1px solid var(--border)}.chat-workspace-group .btn{justify-self:start}
+
+.campaign-chart{padding:var(--s-4);border:1px solid var(--border);border-radius:var(--r-card);min-width:0}
+.campaign-chart svg{display:block;width:100%;height:auto;max-height:260px}
+.campaign-chart p{margin-top:var(--s-2)}
+.record-row-actions .btn{white-space:nowrap}
+.record-workspace .record-filter-controls>select{max-width:100%}
+.record-form .growth-field[hidden]{display:none}

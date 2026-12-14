@@ -272,7 +272,7 @@
     host.replaceChildren(c,listCard,monitor,receipts);
   }
   const ui={api,e,btn,card,status,field,formIn,submit,empty,fail,loading,row,lines,dateText,pct,readJSON,jsonDownload,download,draw,select};
-  const renderers={brand:brandTab,drafts:draftsTab,visibility:visibilityTab,tracking:trackingTab,operations:operationsTab,...window.AtomGrowthExtension(ui),...window.AtomMarketingExperience(ui),...window.AtomProductWorkspaces(ui)};
+  const renderers={brand:brandTab,drafts:draftsTab,visibility:visibilityTab,tracking:trackingTab,operations:operationsTab,...window.AtomGrowthExtension(ui),...window.AtomMarketingExperience(ui),...window.AtomProductWorkspaces(ui),...window.AtomProductNext(ui)};
   function draw(){
     if(!panel)return;
     const id=++generation;const target=e('div',null,'growth-panel');panel.replaceChildren(target);loading(target);panel.setAttribute('aria-busy','true');

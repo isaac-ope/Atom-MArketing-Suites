@@ -343,5 +343,6 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
     shell.append(head,statusBar,statGrid,list,calendar,accounts,email,receipts);host.replaceChildren(shell);
   }
 
+  window.AtomWorkspacePrimitives=Object.freeze({modal,modalForm,table,pill,action,externalLink,options,human,admin});
   return {crm,research,delivery};
 };
