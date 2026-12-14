@@ -208,3 +208,38 @@ def publish_social(connection,text,job_id,attachment=None):
         if str(verify.get("id"))!=post_id or str(verify.get("account",{}).get("id"))!=connection.account_id:
             raise pd.ProviderError("Post ownership not verified")
         return {"state":"published_verified","provider_post_id":post_id}
+
+
+def social_metrics(connection,post_id):
+    """Read counters only for a verified post owned by the connected account."""
+    if not connection.enabled:raise pd.ProviderError("Publishing account disconnected")
+    headers={"Authorization":"Bearer "+pd.decrypt(connection.secret)["access_token"]}
+    def counts(raw,keys):
+        return {key:(raw.get(key) if type(raw.get(key)) is int and raw[key]>=0 else None) for key in keys}
+    with pd.client() as c:
+        if connection.provider=="x":
+            if connection.endpoint!="https://api.x.com/2/tweets":raise pd.ProviderError("Reconnect changed endpoint")
+            x_identity(c,headers,connection.account_id)
+            r=pd.call(c,"GET",connection.endpoint+"/"+pd.digits(post_id),headers=headers,params={"tweet.fields":"author_id,public_metrics"}).get("data",{})
+            if str(r.get("id"))!=post_id or str(r.get("author_id"))!=connection.account_id:raise pd.ProviderError("Post ownership not confirmed")
+            metrics=counts(r.get("public_metrics") or {},("like_count","reply_count","retweet_count","quote_count","impression_count","bookmark_count"))
+        elif connection.provider=="mastodon":
+            endpoint=mastodon_endpoint()
+            if endpoint!=connection.endpoint:raise pd.ProviderError("Reconnect changed instance")
+            identity=pd.call(c,"GET",endpoint+"/api/v1/accounts/verify_credentials",headers=headers)
+            if str(identity.get("id"))!=connection.account_id:raise pd.ProviderError("Account changed")
+            r=pd.call(c,"GET",endpoint+"/api/v1/statuses/"+pd.digits(post_id),headers=headers)
+            if str(r.get("id"))!=post_id or str(r.get("account",{}).get("id"))!=connection.account_id:raise pd.ProviderError("Post ownership not confirmed")
+            metrics=counts(r,("favourites_count","replies_count","reblogs_count","quotes_count"))
+        elif connection.provider=="facebook_page":
+            if not re.fullmatch(r"[0-9_]{1,100}",post_id) or connection.endpoint!=pd.meta_url(connection.account_id+"/feed"):raise pd.ProviderError("Reconnect changed endpoint")
+            identity=pd.call(c,"GET",pd.meta_url("me"),headers=headers,params={"fields":"id"})
+            if str(identity.get("id"))!=connection.account_id:raise pd.ProviderError("Account changed")
+            r=pd.call(c,"GET",pd.meta_url(post_id),headers=headers,params={"fields":"id,from,reactions.limit(0).summary(true),comments.limit(0).summary(true),shares"})
+            if str(r.get("id"))!=post_id or str(r.get("from",{}).get("id"))!=connection.account_id:raise pd.ProviderError("Post ownership not confirmed")
+            metrics={name:counts((r.get(edge) or {}).get("summary") or {},("total_count",))["total_count"] for name,edge in (("reactions","reactions"),("comments","comments"))}
+            metrics["shares"]=counts(r.get("shares") or {},("count",))["count"]
+        else:raise pd.ProviderError("Post-level counters not implemented for this provider")
+    return {"provider":connection.provider,"account_id":connection.account_id,"provider_post_id":post_id,"metrics":metrics,
+            "limits":["Provider-reported cumulative counters observed at collection time. Missing counters are unknown, not zero.",
+                      "Do not sum snapshots, compare unlike network definitions as equivalent, or infer revenue from engagement."]}

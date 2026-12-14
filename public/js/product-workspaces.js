@@ -287,7 +287,7 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
   }
 
   async function delivery(host){
-    const [caps,drafts,contacts,connections,plans,jobs,media]=await Promise.all([api('/api/delivery/capabilities'),api('/api/growth/drafts?limit=100'),api('/api/lifecycle/contacts?limit=200&permission=confirmed'),api('/api/delivery/connections'),api('/api/delivery/plans'),api('/api/delivery/jobs?limit=200'),api('/api/media/jobs')]);if(!host.isConnected)return;
+    const [caps,drafts,contacts,connections,plans,jobs,media,performance]=await Promise.all([api('/api/delivery/capabilities'),api('/api/growth/drafts?limit=100'),api('/api/lifecycle/contacts?limit=200&permission=confirmed'),api('/api/delivery/connections'),api('/api/delivery/plans'),api('/api/delivery/jobs?limit=200'),api('/api/media/jobs'),api('/api/delivery/performance')]);if(!host.isConnected)return;
     const shell=e('div',null,'record-workspace'),head=e('div',null,'record-workspace-head'),title=e('div'),actions=e('div',null,'record-row-actions');
     title.append(e('h2','Publishing workspace'),e('p','Prepare content, review delivery and track actual dispatch outcomes.','t-meta'));
     const createPost=action('New social post',()=>social(),'btn btn-primary'),createJourney=action('New email journey',()=>journey(),'btn btn-secondary');
@@ -393,7 +393,12 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
     const email=card('Email journeys','Consent-aware plans with separate approval and SMTP dispatch.');email.append(action('Create email journey',journey,'btn btn-secondary'));if(!admin())email.querySelector('button').disabled=true;
     const receipts=card('Delivery receipts','Actual provider acceptance or verified post IDs. Email acceptance does not establish inbox delivery.');
     receipts.append(jobs.items.length?table(['Plan','Step','Due','Outcome',''],jobs.items.map(j=>[plans.items.find(p=>p.id===j.plan_id)?.title||'Saved plan',j.step+1,dateText(j.due_at),pill(human(j.status)),j.receipt?action('Export receipt',()=>jsonDownload(j,'delivery-receipt.json')):'—'])):e('p','No delivery jobs yet.','t-meta'));
-    shell.append(head,statusBar,statGrid,list,calendar,accounts,email,receipts);host.replaceChildren(shell);
+    const analytics=card('Social performance','Capture current cumulative engagement counts from a verified Facebook Page, Mastodon or X post. A missing counter is not zero.');
+    const eligible=jobs.items.filter(j=>j.status==='accepted'&&j.receipt?.state==='published_verified'&&byAccount.get(j.recipient_key)?.enabled&&caps.performance_providers?.includes(byAccount.get(j.recipient_key)?.provider));
+    const target=e('select',null,'input'),msg=e('p',null,'field-help');target.setAttribute('aria-label','Published post to measure');for(const j of eligible)target.append(new Option((plans.items.find(p=>p.id===j.plan_id)?.title||j.plan_id)+' · '+human(byAccount.get(j.recipient_key).provider),j.id));
+    const capture=action('Capture metrics',async()=>{capture.disabled=true;try{await api('/api/delivery/jobs/'+id(target.value)+'/performance','POST',{});draw();}catch(err){status(msg,err.message,true);capture.disabled=false;}},'btn btn-primary');capture.disabled=!eligible.length||!admin();if(eligible.length)analytics.append(target,capture,msg);else analytics.append(e('p','No eligible verified posts with an active supported account.','t-meta'));
+    analytics.append(performance.items.length?table(['Post','Provider','Observed','Provider counters',''],performance.items.map(r=>[r.title,human(r.report.provider),dateText(r.report.observed_at),Object.entries(r.report.metrics).map(([k,v])=>human(k)+': '+(v===null?'Unknown':v)).join(' · '),action('Export snapshot',()=>jsonDownload(r,'social-performance.json'))])):e('p','No observed social performance snapshots yet.','t-meta'));
+    shell.append(head,statusBar,statGrid,list,calendar,accounts,email,receipts,analytics);host.replaceChildren(shell);
   }
 
   window.AtomWorkspacePrimitives=Object.freeze({modal,modalForm,table,pill,action,externalLink,options,human,admin});

@@ -29,7 +29,7 @@ def connection_view(r):
 @router.get("/capabilities")
 def capabilities(request:Request,db:Session=Depends(get_db)):
     m=current_member(request,db)
-    return {"dispatch_enabled":svc.gate(m.org_id),"smtp_configured":svc.smtp_ready(),"providers":svc.available_providers(),"media_providers":["facebook_page"],"text_limit_by_provider":{"x":280,"linkedin_page":3000,"mastodon":500,"facebook_page":3000}}
+    return {"dispatch_enabled":svc.gate(m.org_id),"smtp_configured":svc.smtp_ready(),"providers":svc.available_providers(),"media_providers":["facebook_page"],"performance_providers":["facebook_page","mastodon","x"],"text_limit_by_provider":{"x":280,"linkedin_page":3000,"mastodon":500,"facebook_page":3000}}
 
 @router.get("/connections")
 def connections(request:Request,db:Session=Depends(get_db)):
@@ -135,3 +135,30 @@ def review(id:str,body:svc.Approval,request:Request,db:Session=Depends(get_db)):
 def jobs(request:Request,limit:int=Query(100,ge=1,le=200),db:Session=Depends(get_db)):
     m=current_member(request,db)
     return {"items":[job_view(r) for r in db.query(DeliveryJob).filter_by(org_id=m.org_id).order_by(DeliveryJob.due_at.desc()).limit(limit).all()]}
+
+
+@router.get("/performance")
+def performance_history(request:Request,limit:int=Query(50,ge=1,le=100),db:Session=Depends(get_db)):
+    from app.models.research import ResearchRecord
+    from app.api.research import view
+    m=current_member(request,db)
+    return {"items":[view(r,True) for r in db.query(ResearchRecord).filter_by(org_id=m.org_id,kind="social_performance").order_by(ResearchRecord.created_at.desc(),ResearchRecord.id).limit(limit).all()]}
+
+@router.post("/jobs/{id}/performance",status_code=201)
+def capture_performance(id:str,request:Request,db:Session=Depends(get_db)):
+    from app.core.local_auth import consume_bucket
+    from app.api.research import record
+    m=admin(request,db);j=owned(db,DeliveryJob,m.org_id,id)
+    if m.org_id=="org-demo-001":raise HTTPException(403,"Live metrics are unavailable in demo")
+    p=owned(db,DeliveryPlan,m.org_id,j.plan_id)
+    if p.kind!="social_post" or j.status!="accepted" or (j.receipt or {}).get("state")!="published_verified":
+        raise HTTPException(409,"A verified published post is required")
+    c=owned(db,SocialConnection,m.org_id,j.recipient_key)
+    if not c.enabled or c.id!=p.payload.get("connection_id") or c.provider not in ("facebook_page","mastodon","x"):
+        raise HTTPException(409,"An active supported publishing account is required")
+    if not consume_bucket(db,"social-performance:"+m.org_id,seconds=86400,limit=40,now=int(time.time())):
+        db.rollback();raise HTTPException(429,"Daily social metrics limit reached")
+    post_id=str(j.receipt.get("provider_post_id") or "");db.commit()
+    try:data=svc.social_metrics(c,post_id)
+    except (ProviderError,ValueError,KeyError,TypeError,AttributeError):raise HTTPException(502,"Provider could not confirm post metrics") from None
+    return record(db,m,"social_performance",p.title,{"job_id":j.id,"observed_at":int(time.time()),**data})
