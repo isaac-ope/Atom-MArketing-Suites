@@ -43,7 +43,10 @@ services:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-atom}:${POSTGRES_PASSWORD:-atom}@postgres:5432/${POSTGRES_DB:-atom_marketing}
       - SESSION_SECRET_KEY=${SESSION_SECRET_KEY:-change-this-to-a-random-secret}
       - DEBUG=${DEBUG:-true}
-      - FRONTEND_URL=http://localhost:3000
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - SSO_CLIENT_ID=${SSO_CLIENT_ID:-}
+      - SSO_CLIENT_SECRET=${SSO_CLIENT_SECRET:-}
+      - SSO_REDIRECT_URI=${SSO_REDIRECT_URI:-http://localhost:3000/auth/callback}
       - OPENSEO_URL=http://open-seo:3001
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-openai/gpt-4o-mini}

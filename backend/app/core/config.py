@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     app_name: str = "Atom Marketing Suite"
-    debug: bool = True
+    debug: bool = False
 
     # Crowther SSO — set these in environment or .env
     sso_issuer: str = "https://sso-provider-17v8gc.cloud.crowtherlabs.com"
@@ -37,3 +37,14 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+def validate_runtime():
+    if settings.debug:
+        return
+    secret = settings.session_secret_key
+    if len(secret) < 32 or secret.startswith(("dev-", "change-", "change_")):
+        raise RuntimeError("Production requires a unique random SESSION_SECRET_KEY of at least 32 characters")
+    if not settings.frontend_url.startswith("https://"):
+        raise RuntimeError("Production requires an HTTPS FRONTEND_URL")
+    if not settings.sso_client_id or not settings.sso_client_secret:
+        raise RuntimeError("Production requires Crowther SSO credentials")

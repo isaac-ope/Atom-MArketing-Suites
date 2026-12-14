@@ -82,8 +82,19 @@
       for (const base of candidates) {
         try {
           API_BASE = base;
-          await this.request('/health');
-          await this.request('/auth/dev-login');
+          const health = await this.request('/health');
+          let member;
+          try { member = await this.request('/auth/me'); }
+          catch (error) {
+            if (!health.demo_login_enabled) throw error;
+            await this.request('/auth/dev-login');
+            member = await this.request('/auth/me');
+          }
+          state.user = {name: member.name || 'Member', email: member.email || '', initials: (member.name || 'M').slice(0, 2).toUpperCase()};
+          state.workspaces = [{id: member.org_id, name: member.org_name || 'Organisation', plan: '', domain: '', initials: 'O'}];
+          state.activeWorkspaceId = member.org_id;
+          state.roles = member.roles || [];
+          state.demo = member.org_id === 'org-demo-001';
           state.apiConnected = true;
           await this.syncFromBackend();
           break;
@@ -211,6 +222,10 @@
   function toggleWorkspaceMenu(e) {
     if (e) e.stopPropagation();
     closeAllPopovers('workspacePopover');
+    if (state.apiConnected) {
+      AtomUI.toast('Organisation is determined by your authenticated SSO session.');
+      return;
+    }
     const pop = document.getElementById('workspacePopover');
     if (!pop) return;
     const isOpen = pop.classList.toggle('open');

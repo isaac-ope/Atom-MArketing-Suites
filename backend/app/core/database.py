@@ -6,7 +6,7 @@ from app.core.config import settings
 
 db_url = settings.database_url
 
-engine = create_engine(db_url, echo=settings.debug)
+engine = create_engine(db_url, echo=False)
 SessionLocal = sessionmaker(engine, class_=Session, expire_on_commit=False)
 
 
@@ -25,5 +25,5 @@ def get_db():
 
 def init_db():
     """Create all tables."""
-    from app.models import user, campaign, post, analytics  # noqa: F401
+    from app.models import user, campaign, post, analytics, marketing_intelligence  # noqa: F401
     Base.metadata.create_all(bind=engine)
