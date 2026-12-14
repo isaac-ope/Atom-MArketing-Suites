@@ -176,7 +176,23 @@
 <link rel="stylesheet" href="css/growth-workspace.css">
 </head>
 <body>
-<div class="app" id="app">
+<section class="auth-screen" id="atom-signin" aria-labelledby="auth-title">
+  <aside class="auth-brand glass"><div class="lockup"><span class="mark crowther-sphere"></span><span class="name">Marketing</span></div><div><h2>Own your marketing.</h2><p>Plan, create, measure and improve with your own data.</p></div></aside>
+  <main class="auth-main"><div class="auth-form">
+    <div class="lockup"><span class="mark crowther-sphere"></span><span class="name">Marketing</span></div>
+    <h1 id="auth-title">Sign in to your workspace</h1>
+    <p id="auth-status" class="field-help" role="status">Connecting to your workspace…</p>
+    <form id="local-login-form" hidden>
+      <label for="local-email" class="field-label">Email</label><input class="input" type="email" id="local-email" name="email" autocomplete="username" maxlength="254" required>
+      <label for="local-password" class="field-label">Password</label><input class="input" type="password" id="local-password" name="password" autocomplete="current-password" maxlength="1024" required>
+      <button type="submit" class="btn btn-primary">Sign in</button>
+    </form>
+    <button id="sso-login-button" class="btn btn-primary" hidden>Continue with Crowther</button>
+    <button id="auth-retry" class="btn btn-secondary" hidden>Retry connection</button>
+    <p class="field-help">For a standalone account, contact your instance administrator.</p>
+  </div></main>
+</section>
+<div class="app" id="app" hidden>
 
   <!-- ===== Sidebar ===== -->
   <nav class="sidebar glass" id="sidebar" aria-label="Main navigation">

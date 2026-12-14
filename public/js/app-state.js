@@ -4,6 +4,36 @@
 
 (function () {
   let API_BASE = window.ATOM_API_BASE || '';
+  let activeHealth = null;
+  const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const byId = id => document.getElementById(id);
+  function signin(health, message) {
+    activeHealth=health;
+    byId('app').hidden=true;
+    byId('atom-signin').hidden=false;
+    byId('local-login-form').hidden=health?.auth_mode!=='local';
+    byId('sso-login-button').hidden=!health||health.auth_mode==='local';
+    byId('auth-retry').hidden=Boolean(health);
+    byId('auth-status').textContent=message;
+  }
+  function initSignin() {
+    byId('auth-retry').onclick=()=>AtomAPI.init();
+    byId('sso-login-button').onclick=()=>{window.location.assign(API_BASE+'/auth/login');};
+    byId('local-login-form').onsubmit=async e=>{
+      e.preventDefault();
+      const form=e.currentTarget, button=form.querySelector('button');
+      button.disabled=true;
+      byId('auth-status').textContent='Signing in…';
+      try {
+        await AtomAPI.request('/auth/local-login',{method:'POST',body:JSON.stringify({email:form.email.value,password:form.password.value})});
+        form.reset();
+        await AtomAPI.init({skipDemo:true});
+      } catch(error) {
+        signin(activeHealth,error.message);
+        form.password.value='';
+      } finally {button.disabled=false;}
+    };
+  }
 
   const DEFAULT_WORKSPACES = [
     { id: 'org_brightwave', name: 'BrightWave Marketing', plan: 'Growth Plan', domain: 'brightwave.com', initials: 'BW' },
@@ -57,7 +87,7 @@
     user: { name: 'Damzy', email: 'damzy@brightwave.com', initials: 'D' },
     workspaces: DEFAULT_WORKSPACES,
     activeWorkspaceId: localStorage.getItem('atom_workspace_id') || 'org_brightwave',
-    notifications: JSON.parse(localStorage.getItem('atom_notifications') || 'null') || DEFAULT_NOTIFICATIONS,
+    notifications: [],
     currentPage: 'dashboard'
   };
 
@@ -85,34 +115,41 @@
       return responseType === 'text' ? resp.text() : resp.json();
     },
 
-    async init() {
-      const candidates = API_BASE ? [API_BASE] : [window.location.origin, 'http://127.0.0.1:8001'];
-      for (const base of candidates) {
+    async init({skipDemo=false}={}) {
+      state.apiConnected=false; state.notifications=[];
+      localStorage.removeItem('atom_notifications');
+      const local=['127.0.0.1','localhost'].includes(window.location.hostname);
+      const candidates=API_BASE?[API_BASE]:[window.location.origin,...(local?['http://127.0.0.1:8001']:[])];
+      let reachable=null;
+      for(const base of candidates) {
+        API_BASE=base;
+        let health;
+        try {health=await this.request('/health');if(health.status!=='ok')continue;}
+        catch(_){continue;}
+        reachable=health;
         try {
-          API_BASE = base;
-          const health = await this.request('/health');
           let member;
-          try { member = await this.request('/auth/me'); }
-          catch (error) {
-            if (!health.demo_login_enabled) throw error;
+          try {member=await this.request('/auth/me');}
+          catch(error){
+            if(!health.demo_login_enabled||skipDemo||error.status!==401)throw error;
             await this.request('/auth/dev-login');
-            member = await this.request('/auth/me');
+            member=await this.request('/auth/me');
           }
-          state.user = {name: member.name || 'Member', email: member.email || '', initials: (member.name || 'M').slice(0, 2).toUpperCase()};
-          state.workspaces = [{id: member.org_id, name: member.org_name || 'Organisation', plan: '', domain: '', initials: 'O'}];
-          state.activeWorkspaceId = member.org_id;
-          state.roles = member.roles || [];
-          state.demo = member.org_id === 'org-demo-001';
-          state.apiConnected = true;
+          state.user={name:member.name||'Member',email:member.email||'',initials:(member.name||'M').slice(0,2).toUpperCase()};
+          state.workspaces=[{id:member.org_id,name:member.org_name||'Organisation',plan:'',domain:'',initials:'O'}];
+          state.activeWorkspaceId=member.org_id;state.roles=member.roles||[];
+          state.demo=member.org_id==='org-demo-001';state.apiConnected=true;
+          activeHealth=health;
+          byId('atom-signin').hidden=true;byId('app').hidden=false;
           await this.syncFromBackend();
-          break;
-        } catch (_) {
-          state.apiConnected = false;
+          renderWorkspaceUI();renderNotifications();
+        } catch(error) {
+          signin(health,error.status===401?'Sign in to continue.':error.message);
         }
+        break;
       }
-      renderWorkspaceUI();
-      renderNotifications();
-      document.dispatchEvent(new CustomEvent('atom:session', {detail:state.apiConnected}));
+      if(!reachable)signin(null,'Unable to connect to the marketing server. Check your instance and retry.');
+      document.dispatchEvent(new CustomEvent('atom:session',{detail:state.apiConnected}));
     },
 
     async syncFromBackend() {
@@ -224,7 +261,7 @@
 
     const dashDesc = document.querySelector('#page-dashboard .page-desc');
     if (dashDesc) {
-      dashDesc.textContent = `Welcome back to ${ws.name}. Your marketing accounts are performing well.`;
+      dashDesc.textContent = `Welcome back to ${escapeHtml(ws.name)}. Review your marketing performance and connected data.`;
     }
   }
 
@@ -232,7 +269,7 @@
     if (e) e.stopPropagation();
     closeAllPopovers('workspacePopover');
     if (state.apiConnected) {
-      AtomUI.toast('Organisation is determined by your authenticated SSO session.');
+      AtomUI.toast('Organisation is determined by your authenticated session.');
       return;
     }
     const pop = document.getElementById('workspacePopover');
@@ -244,11 +281,11 @@
         <div class="popover-head"><span>Workspaces</span></div>
         <div class="popover-list">
           ${state.workspaces.map(w => `
-            <button type="button" class="popover-item ${w.id === ws.id ? 'active' : ''}" data-ws-id="${w.id}">
-              <span class="ws-badge">${w.initials}</span>
+            <button type="button" class="popover-item ${w.id === ws.id ? 'active' : ''}" data-ws-id="${escapeHtml(w.id)}">
+              <span class="ws-badge">${escapeHtml(w.initials)}</span>
               <span class="popover-item-text">
-                <strong>${w.name}</strong>
-                <small>${w.plan} &middot; ${w.domain}</small>
+                <strong>${escapeHtml(w.name)}</strong>
+                <small>${escapeHtml(w.plan)} &middot; ${escapeHtml(w.domain)}</small>
               </span>
               ${w.id === ws.id ? '<span class="popover-check">&#10003;</span>' : ''}
             </button>
@@ -302,7 +339,7 @@
 
   /* ---- Notifications Panel ---- */
   function saveNotifications() {
-    localStorage.setItem('atom_notifications', JSON.stringify(state.notifications));
+    // Notification read state stays in memory; never cache tenant messages in local storage.
   }
 
   function renderNotifications() {
@@ -322,11 +359,11 @@
       </div>
       <div class="popover-list">
         ${state.notifications.length === 0 ? '<div class="popover-empty">You are all caught up.</div>' : state.notifications.map(n => `
-          <button type="button" class="popover-item ${n.read ? '' : 'unread'}" data-notif-id="${n.id}" data-notif-page="${n.page}">
+          <button type="button" class="popover-item ${n.read ? '' : 'unread'}" data-notif-id="${escapeHtml(n.id)}" data-notif-page="${escapeHtml(n.page)}">
             <span class="status-dot ${n.read ? '' : 'connected'}" style="background:${n.read ? 'var(--border-strong)' : 'var(--ink)'}"></span>
             <span class="popover-item-text">
-              <strong>${n.title}</strong>
-              <small>${n.detail} &middot; ${n.time}</small>
+              <strong>${escapeHtml(n.title)}</strong>
+              <small>${escapeHtml(n.detail)} &middot; ${escapeHtml(n.time)}</small>
             </span>
           </button>
         `).join('')}
@@ -376,14 +413,15 @@
       const ws = getActiveWorkspace();
       pop.innerHTML = `
         <div class="popover-head" style="flex-direction:column;align-items:flex-start;gap:2px">
-          <strong style="font-size:var(--fs-md)">${state.user.name}</strong>
-          <small style="color:var(--text-3);font-size:var(--fs-xs)">${state.user.email} &middot; ${ws.name}</small>
+          <strong style="font-size:var(--fs-md)">${escapeHtml(state.user.name)}</strong>
+          <small style="color:var(--text-3);font-size:var(--fs-xs)">${escapeHtml(state.user.email)} &middot; ${escapeHtml(ws.name)}</small>
         </div>
         <div class="popover-list">
           <button type="button" class="popover-item" data-nav="settings"><span class="popover-item-text"><strong>Account &amp; Team Settings</strong></span></button>
           <button type="button" class="popover-item" data-nav="billing"><span class="popover-item-text"><strong>Billing &amp; Subscription</strong></span></button>
           <button type="button" class="popover-item" id="profileOnboardingBtn"><span class="popover-item-text"><strong>Run Onboarding Wizard</strong></span></button>
           <button type="button" class="popover-item" id="profileThemeBtn"><span class="popover-item-text"><strong>Toggle Dark / Light Mode</strong></span></button>
+          <button type="button" class="popover-item" id="profileLogoutBtn"><span class="popover-item-text"><strong>Sign out</strong></span></button>
         </div>
       `;
       pop.querySelectorAll('[data-nav]').forEach(btn => {
@@ -392,6 +430,16 @@
           if (window.showPage) window.showPage(btn.dataset.nav);
         };
       });
+      const logout=byId('profileLogoutBtn');
+      logout.onclick=async()=>{
+        logout.disabled=true;
+        try {
+          await AtomAPI.request('/auth/logout',{method:'POST',body:'{}'});
+          state.apiConnected=false;state.notifications=[];state.roles=[];
+          // Reload to remove all previous tenant data and form state from the DOM.
+          sessionStorage.setItem('atom_skip_demo','1');window.location.reload();
+        } catch(error){AtomUI.toast(error.message);logout.disabled=false;}
+      };
       const obBtn = document.getElementById('profileOnboardingBtn');
       if (obBtn) {
         obBtn.onclick = () => {
@@ -496,6 +544,9 @@
   document.addEventListener('DOMContentLoaded', () => {
     initTheme();
     initSearch();
-    AtomAPI.init();
+    initSignin();
+    const skipDemo=sessionStorage.getItem('atom_skip_demo')==='1';
+    sessionStorage.removeItem('atom_skip_demo');
+    AtomAPI.init({skipDemo});
   });
 })();

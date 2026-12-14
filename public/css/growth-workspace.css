@@ -80,3 +80,25 @@
   .topbar { padding:0 var(--s-2); }
   .topbar-right [aria-label="Help"] { display:none; }
 }
+
+/* Responsive containment keeps overflow in the tabs and data tables, not the document. */
+.right,.main,.content,.page-container,.page,.topbar,.topbar-center,.growth-panel,.growth-card,.growth-tabs { min-width:0; }
+.growth-tabs,.growth-card,.growth-form { max-width:100%; }
+.growth-tabs { width:100%; }
+.growth-form input[type=file] { max-width:100%; min-width:0; }
+.growth-actions > * { max-width:100%; }
+@media(max-width:900px){
+  .right { grid-template-columns:minmax(0,1fr); }
+  .topbar .spacer { display:none; }
+  .topbar .search { min-width:0; }
+}
+.app[hidden],.auth-screen[hidden],.auth-screen [hidden] { display:none !important; }
+.auth-screen { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--gutter); padding:var(--gutter); min-height:100dvh; }
+.auth-brand { display:flex; flex-direction:column; justify-content:space-between; padding:var(--page-pad); }
+.auth-brand h2 { font-size:var(--fs-title); line-height:var(--lh-tight); letter-spacing:var(--ls-title); }
+.auth-brand p { color:var(--text-2); margin-top:var(--s-2); }
+.auth-main { display:grid; place-items:center; padding:var(--s-6); min-width:0; }
+.auth-form { display:flex; flex-direction:column; gap:var(--s-5); max-width:380px; width:100%; }
+.auth-form h1 { font-size:22px; line-height:var(--lh-tight); letter-spacing:var(--ls-title); }
+.auth-form form { display:grid; gap:var(--s-3); }
+@media(max-width:900px){.auth-screen{grid-template-columns:minmax(0,1fr)}.auth-brand{display:none}.auth-main{padding:var(--s-4)}}

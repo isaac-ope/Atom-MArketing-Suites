@@ -107,15 +107,15 @@ def authenticate(db, email: str, password: str):
     user = db.get(User, credential.user_id)
     if not user or user.org_id == "org-demo-001" or not db.get(Organization, user.org_id):
         return None
-    return user
+    return user, token_digest(current_hash)
 
 
-def issue_session(db, user, now=None) -> str:
+def issue_session(db, user, credential_fingerprint: str, now=None) -> str:
     now = int(time.time()) if now is None else now
     token = secrets.token_urlsafe(32)
     db.execute(delete(LocalSession).where(LocalSession.expires_at <= now))
     db.add(LocalSession(digest=token_digest(token), user_id=user.id, org_id=user.org_id,
-                        expires_at=now+SESSION_SECONDS, revoked=False))
+                        credential_fingerprint=credential_fingerprint, expires_at=now+SESSION_SECONDS, revoked=False))
     db.commit()
     return token
 
@@ -128,6 +128,7 @@ def valid_session(db, claims: dict, now=None) -> bool:
     record = db.get(LocalSession,token_digest(sid))
     credential = db.get(LocalCredential,claims.get("user_id"))
     return bool(record and credential and credential.enabled and not record.revoked and record.expires_at>now
+                and hmac.compare_digest(record.credential_fingerprint,token_digest(credential.password_hash))
                 and record.user_id==claims.get("user_id") and record.org_id==claims.get("org_id"))
 
 

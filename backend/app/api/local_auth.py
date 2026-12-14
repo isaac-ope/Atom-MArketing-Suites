@@ -31,11 +31,12 @@ def login_local(body:LoginInput,request:Request,db:Session=Depends(get_db)):
         raise HTTPException(401,"Email or password is incorrect") from None
     if not allow_login(db,key,int(time.time())):
         raise HTTPException(429,"Too many attempts. Try again later.")
-    user=authenticate(db,key,body.password.get_secret_value())
-    if not user:
+    result=authenticate(db,key,body.password.get_secret_value())
+    if not result:
         raise HTTPException(401,"Email or password is incorrect")
+    user,fingerprint=result
     org=db.get(Organization,user.org_id)
-    token=issue_session(db,user)
+    token=issue_session(db,user,fingerprint)
     claims={"user_id":user.id,"email":user.email,"name":user.name,"org_id":user.org_id,
             "org_name":org.name,"roles":user.roles,"local_sid":token}
     response=JSONResponse({"authenticated":True})

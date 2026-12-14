@@ -18,6 +18,7 @@ class LocalSession(Base):
     digest = Column(String(64), primary_key=True)
     user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     org_id = Column(String, nullable=False)
+    credential_fingerprint = Column(String(64), nullable=False)
     expires_at = Column(BigInteger, nullable=False)
     revoked = Column(Boolean, nullable=False, default=False)
 
