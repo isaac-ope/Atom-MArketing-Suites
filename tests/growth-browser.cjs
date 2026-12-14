@@ -72,7 +72,7 @@ const fs=require('node:fs');
     await page.screenshot({path:'browser-artifacts/measurement-desktop.png',fullPage:true});
     for(const [tab,heading] of [['delivery','Email journeys'],['media','Generate creative media'],['research','Competitor observations'],['ads','Advertising controls'],['ecosystem','Atom Connect']]){
       await go(tab);
-      await page.getByRole('heading',{name:heading,exact:true}).waitFor();
+      await page.locator('#growth-panel').getByRole('heading',{name:heading,exact:true}).waitFor();
     }
     await go('agents');
     await page.locator('[name="agent-name"]').fill('Browser agent');

@@ -59,7 +59,7 @@ def answer_observation(request,org):
     try:
         if len(request.prompt.text)>500:raise ValueError("Search prompt exceeds documented limit")
         data=call(org,"/v1/search",{"query":request.prompt.text,"depth":"standard","max_results":8,"max_tokens":4000,
-            "include":["answer"],"deadline_ms":20000})
+            "include":["passages","answer"],"deadline_ms":20000})
         answer=data.get("answer",{})
         if answer.get("status")!="generated" or not isinstance(answer.get("text"),str):raise ValueError("No generated answer")
         sources={r["id"]:r["url"] for r in data.get("results",[]) if isinstance(r,dict) and isinstance(r.get("id"),str)}
@@ -69,6 +69,7 @@ def answer_observation(request,org):
             source_id=c if isinstance(c,str) else c.get("id") or c.get("source_id")
             if source_id not in sources:raise ValueError("Unresolved citation")
             url=sources[source_id];http_url(url)
+            if isinstance(c,dict) and c.get("url") not in (None,url):raise ValueError("Citation URL mismatch")
             if url not in cites:cites.append(url)
         if not cites:raise ValueError("No checked citations")
         return request.study(model,"answered",answer["text"],cites)

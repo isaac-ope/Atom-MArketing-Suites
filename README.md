@@ -2,9 +2,13 @@
 
 An AI-powered marketing platform for managing paid ads, social media, SEO, website performance, AI search visibility, analytics, and automations from one workspace.
 
+## Architecture and production operations
+
+See [Architecture, reliability and operations](docs/architecture-and-operations.md) for execution boundaries, telemetry, database safety and release gates. Before starting production, provision strong secrets and an HTTPS origin. Use DEBUG=true and localhost only for isolated development.
+
 ## Stack
 
-- **Frontend (`public/`):** Vanilla HTML, CSS, and JavaScript using the Crowther Design System (`public/css/tokens.css`)
+- **Frontend (`public/`):** Vanilla HTML, CSS, and JavaScript using the Crowther Design System (`public/tokens.css`)
 - **Backend (`backend/`):** Python FastAPI + SQLAlchemy (PostgreSQL in Docker, SQLite for local dev)
 - **SEO & AI Visibility Engine:** Self-hosted [OpenSEO](https://github.com/every-app/open-seo) container (`ghcr.io/every-app/open-seo:latest`)
 - **Reverse Proxy:** Nginx (`nginx.conf`)

@@ -184,7 +184,7 @@
       const states=Object.entries(summary.records_by_status).flatMap(([k,v])=>Object.entries(v).map(([s,n])=>[human(k),chip(s),number(n)]));
       queue.append(states.length?table(['Workflow','Status','Records'],states):e('p','No workflow records yet.','t-meta'));
       const log=card('Operation history','Filter route outcomes and worker transitions. Request IDs and trace IDs help correlate application logs and exported traces; no message or credential contents are shown.');
-      const form=formIn(log),kind=field(form,'Workflow','ops-kind',{options:[['','All workflows'],...['http','agent','advertising','delivery','monitoring','competitor','visibility','media'].map(x=>[x,human(x)])],required:false}),request=field(form,'Request ID','ops-request-id',{required:false,maxLength:32}),entity=field(form,'Entity ID','ops-entity-id',{required:false,maxLength:100}),results=e('div'),msg=e('p',null,'field-help');
+      const form=formIn(log),kind=field(form,'Workflow','ops-kind',{options:[['','All workflows'],...['http','agent','advertising','delivery','monitoring','competitor','visibility','media'].map(x=>[x,human(x)])],required:false}),request=field(form,'Request ID','ops-request-id',{required:false,maxLength:32}),entity=field(form,'Entity ID','ops-entity-id',{required:false,maxLength:100}),trace=field(form,'Trace ID','ops-trace-id',{required:false,maxLength:32}),results=e('div'),msg=e('p',null,'field-help');
       const copy=(value)=>btn('Copy',async()=>{try{await navigator.clipboard.writeText(value);status(msg,'Copied.');}catch(_){status(msg,'Select the identifier to copy.',true);}});
       function render(data){
         results.replaceChildren();const entries=data.items;
@@ -197,7 +197,7 @@
         });
         results.append(table(['Time','Operation','Outcome','HTTP','Duration','Correlation'],lines),btn('Export matching events',()=>jsonDownload(data,'operation-history.json')));
       }
-      submit(form,'Filter events',async info=>{const params=new URLSearchParams({limit:'50'});if(kind.value)params.set('kind',kind.value);if(request.value)params.set('request_id',request.value);if(entity.value)params.set('entity_id',entity.value);
+      submit(form,'Filter events',async info=>{const params=new URLSearchParams({limit:'50'});if(kind.value)params.set('kind',kind.value);if(request.value)params.set('request_id',request.value);if(entity.value)params.set('entity_id',entity.value);if(trace.value)params.set('trace_id',trace.value);
         render(await api('/api/operations/events?'+params));status(info,'Showing up to 50 matching events.');});
       log.append(msg,results);render(first);host.replaceChildren(h,queue,log);
     }
