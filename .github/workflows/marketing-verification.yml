@@ -105,15 +105,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: node scripts/build-docs.mjs --with-mermaid
+      - run: node scripts/build-docs.mjs
+      - run: docker build -f Dockerfile.frontend -t atom-marketing-docs:ci .
       - run: python -m pip install -r backend/requirements.txt
       - run: npm install --no-save --no-package-lock playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: |
-          (cd backend && python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --no-access-log > /tmp/atom-docs-api.log 2>&1) &
-          python -m http.server 3000 --bind 127.0.0.1 --directory public > /tmp/atom-docs-web.log 2>&1 &
+          (cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port 8001 --no-access-log > /tmp/atom-docs-api.log 2>&1) &
           for n in $(seq 1 40); do curl --fail --silent http://127.0.0.1:8001/health && break; sleep 1; done
-          node tests/docs-browser.cjs
+          docker run --detach --name atom-docs-ci --add-host atom-api:host-gateway -p 127.0.0.1:3000:80 atom-marketing-docs:ci
+          for n in $(seq 1 30); do curl --fail --silent http://127.0.0.1:3000/docs/ >/dev/null && break; sleep 1; done
+          DOCS_VERIFY_NGINX=1 node tests/docs-browser.cjs
+      - if: always()
+        run: docker logs atom-docs-ci || true; docker rm -f atom-docs-ci || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:

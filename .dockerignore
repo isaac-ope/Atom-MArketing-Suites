@@ -1,0 +1,16 @@
+
+# Build context excludes credentials and generated local docs; frontend builds docs in its own stage.
+.env
+backend/.env
+.git
+node_modules
+**/__pycache__
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+public/docs/index.html
+public/docs/guides/
+public/docs/assets/search-index.json
+public/docs/assets/vendor/
+browser-artifacts/
+docs-browser-artifacts/

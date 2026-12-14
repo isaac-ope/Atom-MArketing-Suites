@@ -27,11 +27,11 @@ function loadIndex(){
 function selectResult(i,scroll=false){
   if(!items.length)return;
   selected=(i+items.length)%items.length;
-  [...results.querySelectorAll('a')].forEach((a,j)=>{a.dataset.selected=String(j===selected);if(j===selected&&scroll)a.scrollIntoView({block:'nearest'});});
+  [...results.querySelectorAll('a')].forEach((a,j)=>{a.dataset.selected=String(j===selected);a.setAttribute('aria-selected',String(j===selected));if(j===selected){query.setAttribute('aria-activedescendant',a.id);if(scroll)a.scrollIntoView({block:'nearest'});}});
 }
 async function search(){
   const generation=++searchGeneration;
-  status.textContent='Searching…';results.replaceChildren();items=[];
+  status.textContent='Searching…';query.removeAttribute('aria-activedescendant');results.replaceChildren();items=[];
   try{
     const index=await loadIndex();if(generation!==searchGeneration)return;
     const raw=query.value.trim().toLowerCase(),words=tokenize(raw).filter(w=>!stop.has(w));
@@ -49,7 +49,7 @@ async function search(){
     }
     for(const item of items){
       if(typeof item.href!=='string'||!/^\/docs\/(?:guides\/[a-z0-9-]+\/)?(?:#[a-z0-9-]+)?$/.test(item.href))continue;
-      const a=e('a',undefined,'docs-search-result');a.href=item.href;
+      const a=e('a',undefined,'docs-search-result');a.href=item.href;a.id='docs-result-'+results.children.length;a.setAttribute('role','option');a.tabIndex=-1;
       a.append(e('small',item.group),e('strong',item.title+(item.heading?' — '+item.heading:'')),e('small',item.description));
       results.append(a);
     }
@@ -75,6 +75,10 @@ function updateToc(){
   for(const a of toc){if(a.hash==='#'+current?.id)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');}
 }
 window.addEventListener('scroll',()=>{if(!scrollFrame){scrollFrame=true;requestAnimationFrame(updateToc);}},{passive:true});updateToc();
+// Keep the selected guide visible in its own scrolling sidebar without moving the article.
+const sidebar=document.querySelector('.docs-sidebar'),selectedGuide=sidebar?.querySelector('[aria-current="page"]');
+if(sidebar&&selectedGuide){const a=selectedGuide.getBoundingClientRect(),b=sidebar.getBoundingClientRect();if(a.bottom>b.bottom||a.top<b.top)sidebar.scrollTop+=a.top-b.top-(sidebar.clientHeight-a.height)/2;}
+for(const link of document.querySelectorAll('.docs-mobile-toc a'))link.addEventListener('click',()=>{link.closest('details').open=false;});
 
 let diagramQueue=Promise.resolve(),mermaidModule,renderSerial=0;
 function renderDiagrams(){

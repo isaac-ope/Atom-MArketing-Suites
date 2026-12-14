@@ -29,11 +29,20 @@ for(const target of [...Object.values(ctx.AtomDocs.modules),...Object.values(ctx
   const browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:1000}});
   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
-  const page=await context.newPage(),errors=[],external=[];
+  const page=await context.newPage(),errors=[],external=[],policyErrors=[];
+  page.on('console',msg=>{if(msg.type()==='error'&&/Content Security Policy|Refused to (load|execute|apply|connect)/i.test(msg.text()))policyErrors.push(msg.text());});
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',r=>{const u=new URL(r.url());if(u.protocol.startsWith('http')&&!['127.0.0.1','localhost'].includes(u.hostname))external.push(u.hostname);});
   try{
     for(const route of routes){const res=await fetch(origin+route);assert.equal(res.status,200,route);}
+    for(const href of fs.readFileSync('public/index.html','utf8').matchAll(/href="(\/docs\/[^"\s]*)"/g))assertTarget(href[1]);
+    if(process.env.DOCS_VERIFY_NGINX==='1'){
+      const h=await fetch(origin+'/docs/');assert.ok(h.headers.get('content-security-policy')?.includes("script-src 'self'"));
+      assert.equal((await fetch(origin+'/docs/does-not-exist/')).status,404);
+      const vendor=await fetch(origin+'/docs/assets/vendor/mermaid.esm.min.mjs');assert.equal(vendor.status,200);assert.match(vendor.headers.get('content-type')||'',/javascript/);
+      const spec=await fetch(origin+'/openapi.json');assert.equal(spec.status,200);assert.ok((await spec.json()).paths['/api/operations/overview']);
+    }
+    const noJS=await browser.newContext({javaScriptEnabled:false});const staticPage=await noJS.newPage();await staticPage.goto(origin+'/docs/guides/quickstart/');await staticPage.getByRole('heading',{name:'Your first marketing workflow',level:1}).waitFor();await staticPage.getByText('Mermaid source',{exact:true}).waitFor();await noJS.close();
     await page.goto(origin+'/docs/');
     await page.getByRole('heading',{name:'Marketing documentation',level:1}).waitFor();
     await page.evaluate(()=>document.fonts.ready);
@@ -92,7 +101,7 @@ for(const target of [...Object.values(ctx.AtomDocs.modules),...Object.values(ctx
     await page.screenshot({path:'docs-browser-artifacts/app-contextual-help.png',fullPage:true});
     const [help]=await Promise.all([context.waitForEvent('page'),page.getByRole('link',{name:'Help — documentation (opens in new tab)',exact:true}).click()]);
     await help.waitForURL('**/docs/');await help.close();
-    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);assert.deepEqual(policyErrors,[]);
     console.log('Documentation checks passed: '+routes.length+' static pages, all links and contextual anchors, rendered local Mermaid, keyboard search, clipboard, live API reference, dark/mobile, app deep links, no external requests.');
   }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
