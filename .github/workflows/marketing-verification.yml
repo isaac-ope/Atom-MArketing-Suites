@@ -36,6 +36,7 @@ jobs:
       DEBUG: "true"
       DATABASE_URL: "sqlite:///./browser-marketing.db"
       FRONTEND_URL: "http://localhost:3000"
+      MARKETING_PUBLIC_PAGES_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

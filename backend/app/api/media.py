@@ -39,7 +39,7 @@ def generate(body:svc.Generate,request:Request,db:Session=Depends(get_db)):
     try:base,obj=svc.config(body.kind)
     except ProviderError as exc:raise HTTPException(503,str(exc)) from None
     now=int(time.time())
-    if db.query(MediaJob).filter_by(org_id=m.org_id).count()>=100:raise HTTPException(409,"Media history limit reached; delete old assets")
+    if db.query(MediaJob).filter(MediaJob.org_id==m.org_id,MediaJob.status!="deleted").count()>=100:raise HTTPException(409,"Media history limit reached; delete old assets")
     if not consume_bucket(db,"media:"+m.org_id,seconds=86400,limit=10,now=now):
         db.rollback();raise HTTPException(429,"Daily generation quota reached")
     r=MediaJob(org_id=m.org_id,kind=body.kind,prompt=body.prompt,request_key=body.request_key,

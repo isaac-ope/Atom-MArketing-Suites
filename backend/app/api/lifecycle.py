@@ -164,7 +164,7 @@ async def lead(slug:str,request:Request,db:Session=Depends(get_db)):
         execution_options={"synchronize_session":False})
     if changed.rowcount!=1:
         db.rollback();return HTMLResponse("<p>Request received.</p>",headers=HEADERS)
-    limit(db,"page-lead:"+r.id,200,now)
+    limit(db,"public-lead-instance",5000,now);limit(db,"page-lead:"+r.id,200,now)
     contact=db.query(Contact).filter_by(org_id=r.org_id,email_key=email.email).first()
     opted=fields.get("marketing",[""])[0]=="yes"
     if not contact:

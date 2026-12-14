@@ -5,6 +5,7 @@ from datetime import datetime,timezone
 from collections import defaultdict
 from app.services.growth import Short,http_url,DraftContent,render_landing
 from email.headerregistry import Address
+from email.errors import HeaderParseError
 from app.core.local_auth import email_key
 import html,time,secrets
 from itsdangerous import URLSafeTimedSerializer,BadSignature
@@ -24,7 +25,7 @@ class ContactInput(Contract):
         try:
             address=Address(addr_spec=self.email)
             if address.addr_spec!=self.email:raise ValueError()
-        except (ValueError,TypeError):raise ValueError("Enter a single valid email address") from None
+        except (ValueError,TypeError,HeaderParseError):raise ValueError("Enter a single valid email address") from None
         return self
 
 class ContactEdit(Contract):

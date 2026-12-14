@@ -40,7 +40,7 @@ class MMMInput(Contract):
         if len(set(names+controls))!=len(names+controls):raise ValueError("Distinct media and control names required")
         n=len(self.weeks)-self.holdout_weeks
         if n<max(32,3*(len(names)+len(controls)+2)):raise ValueError("Insufficient training weeks for model complexity")
-        if self.weeks[-1].week>=date.today():raise ValueError("Use completed reporting weeks")
+        if self.weeks[-1].week+timedelta(days=7)>date.today():raise ValueError("Use completed reporting weeks")
         for i,w in enumerate(self.weeks):
             if i and w.week-self.weeks[i-1].week!=timedelta(days=7):raise ValueError("Weekly observations must be ordered and contiguous")
             if set(w.spend)!=set(names) or set(w.controls)!=set(controls):raise ValueError("Each week must include every channel and control")
@@ -84,6 +84,8 @@ def fit(body):
     q=float(student_t.ppf(.975,df))
     pred=ym+ys*(X@mu);std=ys*np.sqrt(beta/alpha*(1+np.einsum("ij,jk,ik->i",X,cov,X)))
     lower=pred-q*std;upper=pred+q*std
+    half_mu=posterior(body.prior_scale/2)[0]
+    double_mu=posterior(body.prior_scale*2)[0]
     coefficients=[]
     for i,name in enumerate(names,1):
         s=float(np.sqrt(beta/alpha*cov[i,i])*ys)
@@ -91,8 +93,8 @@ def fit(body):
         coefficients.append({"feature":name,"kind":"media" if name in {c.name for c in body.channels} else "control_or_trend",
             "coefficient_per_training_std":mean,"credible_95":[mean-q*s,mean+q*s],
             "posterior_probability_positive":float(student_t.cdf(mean/s,df)),
-            "sensitivity_prior_half":float(posterior(body.prior_scale/2)[0][i]*ys),
-            "sensitivity_prior_double":float(posterior(body.prior_scale*2)[0][i]*ys)})
+            "sensitivity_prior_half":float(half_mu[i]*ys),
+            "sensitivity_prior_double":float(double_mu[i]*ys)})
     rmse=lambda actual,expected:float(np.sqrt(np.mean((actual-expected)**2)))
     return {"version":"bayesian-weekly-association/1","outcome":body.outcome_name,"currency":body.currency,
         "training_weeks":n,"holdout_weeks":body.holdout_weeks,"evidence_reference":body.evidence_reference,

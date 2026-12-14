@@ -23,7 +23,8 @@ class GoogleReport(Contract):
     def valid(self):
         if self.start_date>self.end_date or self.end_date>=date.today() or (self.end_date-self.start_date).days>90:
             raise ValueError("Choose a completed period of at most 91 days")
-        if self.source=="ga4":pd.digits(self.property_id)
+        if self.source=="ga4":
+            if not self.property_id.isascii() or not self.property_id.isdigit() or len(self.property_id)>30:raise ValueError("Invalid numeric GA4 property")
         elif self.property_id.startswith("sc-domain:"):
             import re
             if not re.fullmatch(r"sc-domain:[A-Za-z0-9.-]+",self.property_id):raise ValueError("Invalid domain property")
