@@ -103,7 +103,7 @@
         error.traceId = resp.headers.get('X-Trace-ID') || null;
         throw error;
       }
-      return responseType === 'text' ? resp.text() : responseType === 'blob' ? resp.blob() : resp.json();
+      return responseType === 'stream' ? resp : responseType === 'text' ? resp.text() : responseType === 'blob' ? resp.blob() : resp.json();
     },
 
     async init({skipDemo=false}={}) {
