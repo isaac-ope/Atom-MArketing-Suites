@@ -55,7 +55,7 @@ def snapshot(db,row,member):
 def capabilities(request:Request,db:Session=Depends(get_db)):
     current_member(request,db)
     return {"template_drafts":True,"model_drafts":bool(settings.marketing_model_brand_context and settings.marketing_model_base_url and settings.marketing_model_name),
-            "html_export":True,"visibility_import":True,"live_visibility_probes":visibility.probes_enabled(),"publication":False}
+            "html_export":True,"visibility_import":True,"live_visibility_probes":bool(visibility.available_providers(member.org_id)),"visibility_providers":visibility.available_providers(member.org_id),"publication":settings.marketing_public_pages_enabled}
 
 
 @router.get("/brand")
@@ -235,7 +235,7 @@ def visibility_report(study_id:str,request:Request,include_evidence:bool=False,d
     report=visibility.analyze(study)
     report["source"]=source
     if probe:
-        report["limitations"][0]="One configured model API response was captured directly by Atom; it is not a consumer search result."
+        report["limitations"][0]="Atom captured the response directly from the indicated model/search API; it is not a consumer product observation."
         report["probe_status"]=probe.status
     return {"study":study_view(item,source),"report":report,
             **({"evidence":item.payload} if include_evidence else {})}
@@ -244,10 +244,10 @@ def visibility_report(study_id:str,request:Request,include_evidence:bool=False,d
 @router.post("/visibility/probes",status_code=201)
 def model_probe(body:visibility.ProbeRequest,request:Request,db:Session=Depends(get_db)):
     member=admin(request,db)
-    if not visibility.probes_enabled():
+    if body.provider not in visibility.available_providers(member.org_id):
         raise HTTPException(503,"Model visibility checks are not enabled by the instance administrator")
     try:
-        body.study(settings.marketing_model_name,"failed")
+        body.study(visibility.model_for(body.provider),"failed")
     except ValueError:
         raise HTTPException(422,"Invalid tracked entities or model configuration") from None
     digest=hashlib.sha256(json.dumps(body.model_dump(mode="json",exclude={"request_key"}),sort_keys=True).encode()).hexdigest()
@@ -258,13 +258,15 @@ def model_probe(body:visibility.ProbeRequest,request:Request,db:Session=Depends(
         return {"id":old.id,"status":old.status,"study_id":old.study_id}
     from app.core.local_auth import consume_bucket
     now=int(time.time())
-    if not consume_bucket(db,"visibility:"+member.org_id,seconds=86400,limit=30,now=now):
+    if not consume_bucket(db,"visibility:"+member.org_id,seconds=86400,limit=30,now=now) or (body.provider=="openai_search" and not consume_bucket(db,"visibility-search:"+member.org_id,seconds=86400,limit=max(1,min(30,settings.marketing_search_daily_limit)),now=now)):
         db.rollback()
         raise HTTPException(429,"Daily model visibility check limit reached")
     probe=VisibilityProbe(org_id=member.org_id,request_key=body.request_key,input_fingerprint=digest,
         status="running",created_by=member.id,created_at=now)
     db.add(probe)
     try:
+        from app.core.telemetry import record_transition
+        db.flush();record_transition(db,member.org_id,'visibility',probe.id,'running',member.id)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -279,5 +281,6 @@ def model_probe(body:visibility.ProbeRequest,request:Request,db:Session=Depends(
     db.add(item);db.flush()
     probe.study_id=item.id
     probe.status="completed" if study.observations[0].status=="answered" else "failed"
+    record_transition(db,member.org_id,"visibility",probe.id,probe.status,member.id)
     db.commit()
     return {"id":probe.id,"status":probe.status,"study_id":item.id}

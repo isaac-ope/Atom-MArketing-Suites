@@ -119,7 +119,7 @@ def provider_name(url):
     if host=="graph.facebook.com":return "meta"
     if host=="www.googleapis.com":return "google_search_console"
     if host=="analyticsdata.googleapis.com":return "ga4"
-    if host=="api.openai.com":return "openai"
+    if host=="api.openai.com":return "openai_search"
     return "configured_service"
 
 @contextmanager

@@ -182,13 +182,14 @@ class ProbeRequest(Contract):
     locale:Short
     request_key:str=Field(pattern=r"^[a-zA-Z0-9_-]{12,80}$")
     confirm_model_call:Literal[True]
+    provider:Literal['model_api','openai_search']='model_api'
 
-    def study(self, model, status, answer=None):
+    def study(self, model, status, answer=None, citations=None):
         return Study(title=self.title,brand=self.brand,competitors=self.competitors,
             prompts=[self.prompt],observations=[Observation(prompt_id=self.prompt.id,
-                engine="Configured model endpoint",model=model,surface="model_api",
+                engine="OpenAI search API" if self.provider=="openai_search" else "Configured model endpoint",model=model,surface="search_api" if self.provider=="openai_search" else "model_api",
                 locale=self.locale,sample=1,observed_at=datetime.now(timezone.utc),
-                status=status,answer=answer,citations=None)])
+                status=status,answer=answer,citations=citations)])
 
 
 def probes_enabled():
@@ -196,8 +197,19 @@ def probes_enabled():
                 and settings.marketing_model_name)
 
 
+def available_providers(org_id):
+    providers=['model_api'] if probes_enabled() else []
+    if (settings.marketing_visibility_probes_enabled and settings.marketing_openai_search_key and settings.marketing_openai_search_model
+        and org_id!='org-demo-001' and org_id in {v.strip() for v in settings.marketing_search_orgs.split(',')}):
+        providers.append('openai_search')
+    return providers
+
+def model_for(provider):
+    return settings.marketing_openai_search_model if provider=='openai_search' else settings.marketing_model_name
+
 def collect_model_answer(request):
     """Send only the selected prompt, never the tracked brand/competitor metadata."""
+    if request.provider=='openai_search':return collect_openai_search(request)
     configured=settings.marketing_model_name
     try:
         base=settings.marketing_model_base_url.rstrip("/")
@@ -205,7 +217,8 @@ def collect_model_answer(request):
         if p.scheme not in ("http","https") or not p.hostname or p.username or p.password or p.query or p.fragment:
             raise ValueError("Invalid model endpoint")
         headers={"Authorization":"Bearer "+settings.marketing_model_api_key} if settings.marketing_model_api_key else {}
-        with httpx.Client(timeout=httpx.Timeout(40.0,connect=5.0),follow_redirects=False,trust_env=False) as client:
+        from app.core.telemetry import dependency_span
+        with dependency_span('configured_model','POST'), httpx.Client(timeout=httpx.Timeout(40.0,connect=5.0),follow_redirects=False,trust_env=False) as client:
             with client.stream("POST",base+"/chat/completions",headers=headers,json={"model":configured,
                 "messages":[{"role":"user","content":request.prompt.text}],"max_tokens":800,"temperature":0.2}) as response:
                 response.raise_for_status()
@@ -224,3 +237,46 @@ def collect_model_answer(request):
         return request.study(output.get("model") or configured,"answered",answer)
     except (ValueError,TypeError,KeyError,IndexError,httpx.HTTPError):
         return request.study(configured,"failed")
+
+
+def parse_openai_search(request, response):
+    """Only structured url_citation annotations count as sources.
+    A completed response without a completed search is not search evidence.
+    """
+    if response.get("status")!="completed":raise ValueError("Incomplete response")
+    output=response.get("output",[])
+    if not isinstance(output,list) or not any(item.get("type")=="web_search_call" and item.get("status")=="completed" for item in output):
+        raise ValueError("No confirmed web search")
+    parts=[];citations=[]
+    for item in output:
+        if item.get("type")!="message" or item.get("role")!="assistant" or item.get("status") not in (None,"completed"):continue
+        for content in item.get("content",[]):
+            if content.get("type")!="output_text":continue
+            text=content.get("text")
+            if not isinstance(text,str):raise ValueError("Invalid answer")
+            parts.append(text)
+            for annotation in content.get("annotations",[]):
+                if annotation.get("type")!="url_citation":continue
+                url=annotation.get("url")
+                if not isinstance(url,str):raise ValueError("Invalid citation")
+                http_url(url)
+                if url not in citations:citations.append(url)
+    answer="\n".join(parts)
+    if not answer.strip() or len(answer)>12000 or len(citations)>100:raise ValueError("Missing or oversized search answer")
+    return request.study(response.get("model") or model_for("openai_search"),"answered",answer,citations)
+
+def collect_openai_search(request):
+    """Official Responses API, not the ChatGPT consumer surface.
+    No user-entered endpoint, no scraping, no raw answer/credential logging.
+    """
+    from app.services import provider_data as pd
+    model=model_for("openai_search")
+    try:
+        with pd.client() as c:
+            data=pd.call(c,"POST","https://api.openai.com/v1/responses",
+                headers={"Authorization":"Bearer "+settings.marketing_openai_search_key},
+                payload={"model":model,"input":request.prompt.text,"tools":[{"type":"web_search","search_context_size":"low"}],
+                         "tool_choice":"required","max_output_tokens":1200,"store":False})
+        return parse_openai_search(request,data)
+    except (pd.ProviderError,ValueError,TypeError,KeyError,AttributeError,IndexError):
+        return request.study(model,"failed")

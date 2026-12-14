@@ -164,15 +164,15 @@
     for(const item of data.items)list.append(row(item.title,item.observation_count+' observations · '+dateText(item.created_at),btn('View report',()=>openStudy(host,item.id))));
     if(!data.items.length)empty(list,'Saved visibility studies will appear here.','Record an answer',()=>title.focus());
     library.append(list);
-    const probe=card('Measure a configured model','One real answer per check. This is model API visibility, not consumer search. Only the entered question is sent; citations remain unknown.');
+    const probe=card('Run an AI visibility check','One actual model or search API response. API evidence is separate from consumer product observations. Only the entered question is sent.');
     if(cap.live_visibility_probes){
-      const pf=formIn(probe),name=field(pf,'Study name','probe-title',{maxLength:160}),
-        b=field(pf,'Brand name','probe-brand',{maxLength:160}), competitor=field(pf,'Competitor (optional)','probe-competitor',{required:false}),
+      const pf=formIn(probe),provider=field(pf,'Answer source','probe-provider',{options:(cap.visibility_providers||['model_api']).map(x=>[x,x==='openai_search'?'OpenAI web search (metered API)':'Configured model endpoint'])}),name=field(pf,'Study name','probe-title',{maxLength:160}),
+        b=field(pf,'Brand name','probe-brand',{maxLength:160}),domain=field(pf,'Brand domain (optional)','probe-domain',{required:false}), competitor=field(pf,'Competitor (optional)','probe-competitor',{required:false}),competitorDomain=field(pf,'Competitor domain (optional)','probe-competitor-domain',{required:false}),
         q=field(pf,'Question to send','probe-prompt',{multiline:true,maxLength:1500}),lang=field(pf,'Locale label','probe-locale',{placeholder:'en-NG'}),
         it=field(pf,'Question intent','probe-intent',{options:[['discovery','Unbranded discovery'],['comparison','Comparison'],['use_case','Use case'],['brand','Branded'],['informational','Informational']]});
       const key=crypto.randomUUID();
-      submit(pf,'Run one model check',async msg=>{
-        const r=await api('/api/growth/visibility/probes','POST',{title:name.value,brand:{name:b.value},competitors:competitor.value?[{name:competitor.value}]:[],prompt:{id:'p1',text:q.value,intent:it.value},locale:lang.value,request_key:key,confirm_model_call:true});
+      submit(pf,'Run one AI check',async msg=>{
+        const r=await api('/api/growth/visibility/probes','POST',{title:name.value,provider:provider.value,brand:{name:b.value,domains:domain.value?[domain.value]:[]},competitors:competitor.value?[{name:competitor.value,domains:competitorDomain.value?[competitorDomain.value]:[]}]:[],prompt:{id:'p1',text:q.value,intent:it.value},locale:lang.value,request_key:key,confirm_model_call:true});
         if(r.study_id)await openStudy(host,r.study_id);else status(msg,'This request is already recorded. Reload studies before starting another check.');
       });
     }else probe.append(e('p','Disabled. Configure a model endpoint and explicitly enable visibility checks.','t-meta'));
@@ -181,7 +181,7 @@
   async function openStudy(host,id){
     loading(host);
     try{
-      const result=await api('/api/growth/visibility/studies/'+encodeURIComponent(id));if(!host.isConnected)return;
+      const result=await api('/api/growth/visibility/studies/'+encodeURIComponent(id)+'?include_evidence=true');if(!host.isConnected)return;
       const c=card(result.study.title,(result.study.source==='server_model_observation'?'Server-captured model observation':'User-supplied observations')+' · '+result.study.observation_count+' samples');
       c.append(btn('Back to studies',()=>draw()));
       for(const group of result.report.groups){
@@ -196,7 +196,16 @@
         if(!group.citation_domains.length)domains.append(e('p','No citation domains captured.','t-meta'));
         section.append(e('h2','Cited domains'),domains);c.append(section);
       }
-      c.append(e('p',result.report.limitations.join(' '),'t-meta'),btn('Export report',()=>jsonDownload(result,'ai-visibility-report.json')));
+      const evidence=card('Answer evidence','Inspect exactly what was observed. Provider-captured sources are displayed as links, not inferred from answer text.');
+      for(const o of result.evidence?.observations||[]){
+        const item=e('details');item.append(e('summary',o.engine+' · '+o.status+' · sample '+o.sample));
+        if(o.answer)item.append(e('p',o.answer,'growth-answer'));
+        const list=e('div',null,'growth-citations');
+        for(const url of o.citations||[]){try{const p=new URL(url);if(!['http:','https:'].includes(p.protocol)||p.username||p.password)continue;const a=e('a',p.hostname+' · '+p.pathname);a.href=p.href;a.target='_blank';a.rel='noopener noreferrer';list.append(a);}catch(_){}}
+        if(!list.children.length)list.append(e('p',o.citations===null?'Citations not captured.':'No citations observed.','t-meta'));
+        item.append(list);evidence.append(item);
+      }
+      c.append(evidence,e('p',result.report.limitations.join(' '),'t-meta'),btn('Export report',()=>jsonDownload(result,'ai-visibility-report.json')));
       host.replaceChildren(c);
     }catch(err){fail(host,err,()=>draw());}
   }
