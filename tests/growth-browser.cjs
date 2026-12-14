@@ -148,6 +148,7 @@ const fs=require('node:fs');
     await page.locator('.chat-kpis').getByText('4×',{exact:true}).waitFor();
     await page.screenshot({path:'browser-artifacts/chat-evidence-desktop.png',fullPage:true});
     await go('agents');
+    await page.getByRole('button',{name:'New agent',exact:true}).click();
     await page.locator('[name="agent-name"]').fill('Browser agent');
     await page.getByRole('button',{name:'Save agent'}).click();
     await page.getByText('Browser agent · 1 steps',{exact:true}).waitFor();

@@ -207,8 +207,18 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
         const c=e('div',null,'card record-stat');c.append(e('span',label,'t-meta'),e('strong',value===null||value===undefined?'Not measured':String(value),'record-stat-value'));grid.append(c);
       }
       host.append(e('p',(report.property||'')+' · '+(report.period||[]).join(' – '),'t-meta'),grid);
-      const rows=report.keyword_page_rows||[];
-      host.append(table(['Query','Page','Clicks','Impressions','CTR','Position'],rows.slice(0,50).map(r=>[r.keys?.[0],r.keys?.[1],r.clicks,r.impressions,pct(r.ctr),r.position?.toFixed(1)])),e('p','Showing '+Math.min(rows.length,50)+' of '+rows.length+' returned rows. Export the full report.','t-meta'));
+      const raw=report.keyword_page_rows||[],rows=raw.filter(r=>Array.isArray(r.keys)&&r.keys.length===2&&r.keys.every(k=>typeof k==='string')&&[r.clicks,r.impressions,r.position].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0));
+      const controls=e('div',null,'record-filter-controls'),search=e('input',null,'input record-search'),group=e('select',null,'input'),sort=e('select',null,'input'),view=e('div'),pager=e('div',null,'record-pagination'),info=e('span',null,'t-meta');search.type='search';search.placeholder='Search keywords or pages';search.setAttribute('aria-label','Search keywords or pages');group.setAttribute('aria-label','Group report by');sort.setAttribute('aria-label','Sort report');
+      for(const [k,v] of [['query','Keywords'],['page','Pages'],['both','Keyword and page']])group.append(new Option(v,k));
+      for(const [k,v] of [['clicks','Clicks'],['impressions','Impressions'],['ctr','CTR'],['position','Average position']])sort.append(new Option(v,k));
+      let offset=0;const prev=action('Previous',()=>{offset=Math.max(0,offset-25);render();}),next=action('Next',()=>{offset+=25;render();});controls.append(search,group,sort);pager.append(info,prev,next);
+      function render(){const groups=new Map(),mode=group.value;for(const r of rows){const keys=mode==='both'?r.keys:mode==='query'?[r.keys[0]]:[r.keys[1]],key=JSON.stringify(keys),x=groups.get(key)||{keys,clicks:0,impressions:0,weighted:0};x.clicks+=r.clicks;x.impressions+=r.impressions;x.weighted+=r.position*r.impressions;groups.set(key,x);}
+        const query=search.value.trim().toLowerCase(),items=[...groups.values()].filter(x=>x.keys.join(' ').toLowerCase().includes(query)).map(x=>({...x,ctr:x.impressions?x.clicks/x.impressions:null,position:x.impressions?x.weighted/x.impressions:null}));
+        const k=sort.value;items.sort((a,b)=>(a[k]===null)-(b[k]===null)||(k==='position'?(a[k]??0)-(b[k]??0):(b[k]??0)-(a[k]??0)));const shown=items.slice(offset,offset+25);
+        view.replaceChildren(items.length?table([...(mode==='both'?['Query','Page']:[mode==='query'?'Query':'Page']),'Clicks','Impressions','CTR','Avg. position'],shown.map(r=>[...r.keys,r.clicks,r.impressions,r.ctr===null?'—':pct(r.ctr),r.position===null?'—':r.position.toFixed(1)])):e('p','No matching observed keyword or page rows.','t-meta'));
+        info.textContent=items.length?(offset+1)+'–'+Math.min(offset+25,items.length)+' of '+items.length:'0 rows';prev.disabled=offset===0;next.disabled=offset+25>=items.length;}
+      search.oninput=group.onchange=sort.onchange=()=>{offset=0;render();};
+      host.append(e('h4','Keyword intelligence','report-title'),e('p','Grouped from '+rows.length+' valid returned query/page rows'+(rows.length!==raw.length?' ('+(raw.length-rows.length)+' malformed rows excluded)':'')+'. These are observed top rows, not a full property total or a live SERP rank.','t-meta'),controls,view,pager);render();
       for(const text of report.limits||[])host.append(e('p',text,'t-meta'));
     }else if(record.kind==='ga4'){
       const dims=(report.dimension_headers||[]).map(x=>human(x.name)),metrics=(report.metric_headers||[]).map(x=>human(x.name));

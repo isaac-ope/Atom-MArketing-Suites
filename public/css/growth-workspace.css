@@ -354,3 +354,5 @@ button.overview-metric:hover{border-color:var(--border-strong);box-shadow:var(--
 @media(max-width:1000px){.studio-editor{grid-template-columns:minmax(0,1fr)}}
 
 .connector-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--s-3)}.connector-tile{padding:var(--s-4);display:grid;align-content:start;justify-items:start;gap:var(--s-3);min-width:0}.connector-tile .record-row-actions{flex-wrap:wrap}.connector-tile .report-title{margin:0}
+
+.workflow-step{position:relative;border-left:2px solid var(--border);margin-bottom:var(--s-3)}.workflow-step:not(:last-child)::after{content:"";position:absolute;bottom:calc(-1 * var(--s-3));left:var(--s-4);height:var(--s-3);border-left:1px solid var(--border)}.workflow-step>.growth-actions{justify-content:space-between;flex-wrap:wrap}

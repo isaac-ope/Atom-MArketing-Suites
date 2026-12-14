@@ -124,14 +124,17 @@
       const [caps,definitions,runs,datasets,pages,watches]=await Promise.all([api('/api/agents/capabilities'),api('/api/agents'),api('/api/agents/runs'),api('/api/data/datasets'),api('/api/lifecycle/pages'),api('/api/research/competitors')]);if(!host.isConnected)return;
       const builder=card('Create a marketing agent','Choose bounded tools and evidence sources. The model cannot publish, send messages, or change ad budgets.');
       builder.append(chip(caps.worker_enabled?'active':'not_enabled'),e('p',caps.worker_enabled?'Agent execution is enabled in instance configuration.':'Definitions can be saved. An operator must start and enable the agent worker before queued runs execute.','t-meta'));
-      const form=formIn(builder),name=field(form,'Agent name','agent-name',{maxLength:160}),cadence=field(form,'Cadence','agent-cadence',{options:[['','Manual only'],['60','Hourly'],['1440','Daily'],['10080','Weekly']],required:false}),failure=field(form,'If a step fails','agent-failure',{options:[['stop','Stop and preserve results'],['continue','Continue remaining steps']]}),list=e('div',null,'growth-panel');
+      const {modal,action,admin}=window.AtomWorkspacePrimitives;
+      function openBuilder(){modal(host,'Build marketing workflow','Arrange read-only tools in execution order, then save the workflow.',(body,d)=>{
+      const form=formIn(body),name=field(form,'Agent name','agent-name',{maxLength:160}),cadence=field(form,'Cadence','agent-cadence',{options:[['','Manual only'],['60','Hourly'],['1440','Daily'],['10080','Weekly']],required:false}),failure=field(form,'If a step fails','agent-failure',{options:[['stop','Stop and preserve results'],['continue','Continue remaining steps']]}),list=e('div',null,'growth-panel');
       form.append(list);
       const all=[];
+      function reorder(){all.forEach((x,i)=>{x.title.textContent='Step '+(i+1);x.up.disabled=i===0;x.down.disabled=i===all.length-1;list.append(x.box);});}
       const types=[['ads_audit','Advertising evidence audit'],['page_report','Landing page report'],['attribution','Observed attribution'],['competitor','Competitor snapshot'],['visibility','AI visibility check'],['summary','Summarize previous evidence']];
       function add(){
         if(all.length>=6)return;
-        const box=e('section',null,'agent-step'),head=e('div',null,'growth-actions'),title=e('h3','Step '+(all.length+1),'report-title'),remove=btn('Remove step',()=>{all.splice(all.indexOf(item),1);box.remove();all.forEach((x,i)=>x.title.textContent='Step '+(i+1));});head.append(title,remove);box.append(head);
-        const kind=field(box,'Tool','agent-step-kind',{options:types,value:'attribution'}),specific=e('div',null,'growth-form');box.append(specific);const item={title,box,kind,read:null};all.push(item);list.append(box);
+        const box=e('section',null,'agent-step workflow-step'),head=e('div',null,'growth-actions'),title=e('h3','Step '+(all.length+1),'report-title');const move=delta=>{const i=all.indexOf(item),j=i+delta;if(j<0||j>=all.length)return;[all[i],all[j]]=[all[j],all[i]];reorder();};const up=btn('Move up',()=>move(-1)),down=btn('Move down',()=>move(1)),remove=btn('Remove step',()=>{all.splice(all.indexOf(item),1);box.remove();reorder();});head.append(title,up,down,remove);box.append(head);
+        const kind=field(box,'Tool','agent-step-kind',{options:types,value:'attribution'}),specific=e('div',null,'growth-form');box.append(specific);const item={title,box,kind,up,down,read:null};all.push(item);reorder();
         function configure(){
           specific.replaceChildren();const k=kind.value;
           if(k==='ads_audit'){const dataset=field(specific,'Evidence dataset','agent-dataset',{options:options(datasets.items,x=>human(x.provider)+' · '+x.end_date)});item.read=()=>({kind:k,dataset_id:dataset.value});}
@@ -146,31 +149,30 @@
         kind.onchange=configure;configure();
       }
       add();form.append(btn('Add step',add));
-      submit(form,'Save agent',async msg=>{if(!all.length)throw Error('Add at least one step.');await api('/api/agents','POST',{name:name.value,interval_minutes:cadence.value?Number(cadence.value):null,on_failure:failure.value,steps:all.map(x=>x.read())});status(msg,'Agent saved.');draw();});
+      submit(form,'Save agent',async msg=>{if(!all.length)throw Error('Add at least one step.');await api('/api/agents','POST',{name:name.value,interval_minutes:cadence.value?Number(cadence.value):null,on_failure:failure.value,steps:all.map(x=>x.read())});status(msg,'Agent saved.');d.close();draw();});
+      });}
+      const build=action('New agent',openBuilder,'btn btn-primary');build.hidden=!admin();builder.append(build);
       const agents=card('Configured agents','Manual runs use a stable request key. Scheduled runs avoid duplicate slots.');
-      for(const item of definitions.items){
-        const detail=e('details'),heading=e('summary',item.name+' · '+item.configuration.steps.length+' steps'),msg=e('p',null,'field-help'),actions=e('div',null,'growth-actions');
-        detail.append(heading,chip(item.enabled?'active':'cancelled'),e('p',item.interval_minutes?'Every '+item.interval_minutes+' minutes · next '+time(item.next_run):'Manual execution','t-meta'));
-        const receipt=e('div',null,'ops-timeline');item.configuration.steps.forEach((s,i)=>{const r=e('div'),body=e('div');body.append(e('strong',human(s.kind)),e('p','Configured step '+(i+1),'t-meta'));r.append(e('span',i+1,'ops-step-index'),body);receipt.append(r);});detail.append(receipt);
-        const key=crypto.randomUUID();
-        if(item.enabled)actions.append(btn('Queue run',notify(msg,async()=>{await api('/api/agents/'+enc(item.id)+'/run','POST',{request_key:key});draw();}),true),btn('Stop agent',notify(msg,async()=>{if(!confirm('Stop future runs and cancel queued work? A request already sent cannot be recalled.'))return;await api('/api/agents/'+enc(item.id)+'/stop','POST',{});draw();})));
-        detail.append(actions,msg);agents.append(detail);
-      }
-      if(!definitions.items.length)agents.append(e('p','No agents configured. Start with an attribution report or a page report.','t-meta'));
+      function inspectDefinition(item){modal(host,item.name+' · '+item.configuration.steps.length+' steps','Saved workflow definition. Each step has a bounded tool contract.',(body,d)=>{
+        body.append(chip(item.enabled?'active':'cancelled'),e('p',item.interval_minutes?'Every '+item.interval_minutes+' minutes · next '+time(item.next_run):'Manual execution','t-meta'));
+        const receipt=e('div',null,'ops-timeline');item.configuration.steps.forEach((s,i)=>{const r=e('div'),detail=e('div');detail.append(e('strong',human(s.kind)));const report=e('div');window.AtomMarketingReport(report,s);detail.append(report);r.append(e('span',i+1,'ops-step-index'),detail);receipt.append(r);});body.append(receipt);
+        const key=crypto.randomUUID(),msg=e('p',null,'field-help'),actions=e('div',null,'growth-actions');
+        if(item.enabled&&admin()){actions.append(btn('Queue run',notify(msg,async()=>{await api('/api/agents/'+enc(item.id)+'/run','POST',{request_key:key});d.close();draw();}),true),btn('Stop agent',notify(msg,async()=>{if(!confirm('Stop future runs and cancel queued work? A request already sent cannot be recalled.'))return;await api('/api/agents/'+enc(item.id)+'/stop','POST',{});d.close();draw();})));}body.append(actions,msg);
+      });}
+      if(definitions.items.length)agents.append(table(['Workflow','Cadence','State',''],definitions.items.map(item=>[item.name,item.interval_minutes?'Every '+item.interval_minutes+' min':'Manual',chip(item.enabled?'active':'cancelled'),action(item.name+' · '+item.configuration.steps.length+' steps',()=>inspectDefinition(item),'btn btn-secondary btn-sm')])));
+      else agents.append(e('p','No agents configured. Start with an attribution report or a page report.','t-meta'));
       const history=card('Run history','Inspect individual step receipts, outcomes and evidence. Interrupted calls are not automatically replayed.');
-      const rr=e('div'),refresh=btn('Refresh runs',()=>draw());history.append(refresh);
-      for(const r of runs.items){
-        const a=definitions.items.find(x=>x.id===r.agent_id);
-        const actions=e('div',null,'growth-actions');actions.append(chip(r.status),btn('Inspect run',notify(rr,async()=>{
-          const data=await api('/api/agents/runs/'+enc(r.id));rr.replaceChildren(e('h3','Run '+r.id,'report-title'),chip(data.run.status));const timeline=e('div',null,'ops-timeline');
-          for(const step of data.steps){const line=e('div'),body=e('div');body.append(e('strong',human(step.kind)),chip(step.status),e('p',time(step.started_at)+' – '+time(step.finished_at),'t-meta'));
-            if(step.result){const details=e('details');details.append(e('summary','Evidence and result'));const report=e('div');window.AtomMarketingReport(report,step.result);details.append(report);body.append(details);}
-            line.append(e('span',step.step_index+1,'ops-step-index'),body);timeline.append(line);}
+      history.append(btn('Refresh runs',()=>draw()));
+      function inspectRun(r){modal(host,'Run '+r.id,'Saved execution receipts. Explicitly review an interrupted or failed run before queuing another.',(body,d)=>{
+        const rr=e('div');body.append(rr);loading(rr);
+        api('/api/agents/runs/'+enc(r.id)).then(data=>{if(!d.isConnected)return;rr.replaceChildren(chip(data.run.status));const timeline=e('div',null,'ops-timeline');
+          for(const step of data.steps){const line=e('div'),detail=e('div');detail.append(e('strong',human(step.kind)),chip(step.status),e('p',time(step.started_at)+' – '+time(step.finished_at),'t-meta'));
+            if(step.result){const report=e('div');window.AtomMarketingReport(report,step.result);detail.append(report);}line.append(e('span',step.step_index+1,'ops-step-index'),detail);timeline.append(line);}
           rr.append(timeline,btn('Export run receipt',()=>jsonDownload(data,'agent-run.json')));
-        })));
-        history.append(row(a?.name||r.agent_id,time(r.created_at),actions));
-      }
-      if(!runs.items.length)history.append(e('p','No runs recorded.','t-meta'));history.append(rr);
+        }).catch(err=>status(rr,err.message,true));
+      });}
+      if(runs.items.length)history.append(table(['Workflow','Created','Outcome',''],runs.items.map(r=>[definitions.items.find(x=>x.id===r.agent_id)?.name||r.agent_id,time(r.created_at),chip(r.status),action('Inspect run',()=>inspectRun(r),'btn btn-secondary btn-sm')])));
+      else history.append(e('p','No runs recorded.','t-meta'));
       host.replaceChildren(builder,agents,history);
     }
 
