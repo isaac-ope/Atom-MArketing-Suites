@@ -258,7 +258,7 @@ def model_probe(body:visibility.ProbeRequest,request:Request,db:Session=Depends(
         return {"id":old.id,"status":old.status,"study_id":old.study_id}
     from app.core.local_auth import consume_bucket
     now=int(time.time())
-    if not consume_bucket(db,"visibility:"+member.org_id,seconds=86400,limit=30,now=now) or (body.provider=="openai_search" and not consume_bucket(db,"visibility-search:"+member.org_id,seconds=86400,limit=max(1,min(30,settings.marketing_search_daily_limit)),now=now)):
+    if not consume_bucket(db,"visibility:"+member.org_id,seconds=86400,limit=30,now=now) or (body.provider!="model_api" and not consume_bucket(db,"visibility-search:"+member.org_id,seconds=86400,limit=max(1,min(30,settings.marketing_search_daily_limit)),now=now)):
         db.rollback()
         raise HTTPException(429,"Daily model visibility check limit reached")
     probe=VisibilityProbe(org_id=member.org_id,request_key=body.request_key,input_fingerprint=digest,
@@ -274,7 +274,7 @@ def model_probe(body:visibility.ProbeRequest,request:Request,db:Session=Depends(
         if not old or old.input_fingerprint!=digest:
             raise HTTPException(409,"Request key conflict") from None
         return {"id":old.id,"status":old.status,"study_id":old.study_id}
-    study=visibility.collect_model_answer(body)
+    study=visibility.collect_model_answer(body,member.org_id) if body.provider=='crowther_search' else visibility.collect_model_answer(body)
     item=VisibilityStudy(org_id=member.org_id,title=study.title,
         fingerprint=hashlib.sha256(("probe:"+probe.id+":"+visibility.fingerprint(study)).encode()).hexdigest(),
         payload=visibility.canonical(study),created_by=member.id,created_at=int(time.time()))

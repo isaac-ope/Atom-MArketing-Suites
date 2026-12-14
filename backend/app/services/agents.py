@@ -22,7 +22,7 @@ class Competitor(Contract):
     watch_id:Short
 class Visibility(Contract):
     kind:Literal["visibility"]
-    provider:Literal["model_api","openai_search"]
+    provider:Literal["model_api","openai_search","crowther_search"]
     brand:Entity
     competitors:list[Entity]=Field(default_factory=list,max_length=10)
     prompt:Prompt
@@ -99,12 +99,12 @@ def execute_step(db,org,step,prior,run_id,index):
         return research.snapshot(watch.url)
     if step.kind=="visibility":
         if step.provider not in visibility.available_providers(org):raise ValueError("AI observation provider is unavailable")
-        if not consume_bucket(db,"visibility:"+org,seconds=86400,limit=30,now=now) or (step.provider=="openai_search" and not consume_bucket(db,"visibility-search:"+org,seconds=86400,limit=max(1,min(30,settings.marketing_search_daily_limit)),now=now)):
+        if not consume_bucket(db,"visibility:"+org,seconds=86400,limit=30,now=now) or (step.provider!="model_api" and not consume_bucket(db,"visibility-search:"+org,seconds=86400,limit=max(1,min(30,settings.marketing_search_daily_limit)),now=now)):
             db.rollback();raise ValueError("Visibility usage limit reached")
         db.commit()
         req=ProbeRequest(title="Agent observation",brand=step.brand,competitors=step.competitors,prompt=step.prompt,
             locale=step.locale,provider=step.provider,request_key=run_id+"-"+str(index),confirm_model_call=True)
-        study=visibility.collect_model_answer(req)
+        study=visibility.collect_model_answer(req,org) if step.provider=='crowther_search' else visibility.collect_model_answer(req)
         if study.observations[0].status!="answered":raise ValueError("No provider answer confirmed")
         report=visibility.analyze(study)
         report["source"]="server_api_observation"

@@ -182,12 +182,12 @@ class ProbeRequest(Contract):
     locale:Short
     request_key:str=Field(pattern=r"^[a-zA-Z0-9_-]{12,80}$")
     confirm_model_call:Literal[True]
-    provider:Literal['model_api','openai_search']='model_api'
+    provider:Literal['model_api','openai_search','crowther_search']='model_api'
 
     def study(self, model, status, answer=None, citations=None):
         return Study(title=self.title,brand=self.brand,competitors=self.competitors,
             prompts=[self.prompt],observations=[Observation(prompt_id=self.prompt.id,
-                engine="OpenAI search API" if self.provider=="openai_search" else "Configured model endpoint",model=model,surface="search_api" if self.provider=="openai_search" else "model_api",
+                engine={"openai_search":"OpenAI search API","crowther_search":"Crowther Search","model_api":"Configured model endpoint"}[self.provider],model=model,surface="search_api" if self.provider!="model_api" else "model_api",
                 locale=self.locale,sample=1,observed_at=datetime.now(timezone.utc),
                 status=status,answer=answer,citations=citations)])
 
@@ -202,14 +202,20 @@ def available_providers(org_id):
     if (settings.marketing_visibility_probes_enabled and settings.marketing_openai_search_key and settings.marketing_openai_search_model
         and org_id!='org-demo-001' and org_id in {v.strip() for v in settings.marketing_search_orgs.split(',')}):
         providers.append('openai_search')
+    from app.services.crowther_search import configured
+    if settings.marketing_visibility_probes_enabled and configured(org_id):providers.append('crowther_search')
     return providers
 
 def model_for(provider):
+    if provider=='crowther_search':return 'Crowther Search (writer version not reported)'
     return settings.marketing_openai_search_model if provider=='openai_search' else settings.marketing_model_name
 
-def collect_model_answer(request):
+def collect_model_answer(request,org_id=None):
     """Send only the selected prompt, never the tracked brand/competitor metadata."""
     if request.provider=='openai_search':return collect_openai_search(request)
+    if request.provider=='crowther_search':
+        from app.services.crowther_search import answer_observation
+        return answer_observation(request,org_id)
     configured=settings.marketing_model_name
     try:
         base=settings.marketing_model_base_url.rstrip("/")

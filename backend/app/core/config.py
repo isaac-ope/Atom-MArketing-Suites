@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     marketing_openai_search_model: str = ""
     marketing_search_orgs: str = ""
     marketing_search_daily_limit: int = 20
+    marketing_crowther_search_url: str = ""
+    marketing_crowther_search_org_keys: str = ""
     allow_campaign_pause: bool = False
     marketing_ad_budget_caps: str = ""
     marketing_allow_campaign_resume: bool = False

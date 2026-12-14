@@ -9,6 +9,8 @@ from app.api.marketing_intelligence import current_member
 from app.models.research import ResearchRecord,CompetitorWatch,CompetitorRun
 from app.services import research as svc,bayesian_mmm as mmm
 from app.services.provider_data import ProviderError
+from app.services import crowther_search
+from app.core.local_auth import consume_bucket
 
 router=APIRouter(prefix="/api/research",tags=["research"])
 def record(db,m,kind,title,payload):
@@ -54,3 +56,20 @@ def watches(request:Request,db:Session=Depends(get_db)):
 @router.post("/competitors/{id}/stop")
 def stop(id:str,request:Request,db:Session=Depends(get_db)):
     m=admin(request,db);w=owned(db,CompetitorWatch,m.org_id,id);w.enabled=False;db.commit();return watch_view(w)
+
+
+@router.get("/crowther/capabilities")
+def crowther_capabilities(request:Request,db:Session=Depends(get_db)):
+    m=current_member(request,db)
+    return {"configured":crowther_search.configured(m.org_id),"categories":["companies","competitors","markets","news","pricing"]}
+
+@router.post("/crowther")
+def crowther_research(body:crowther_search.ResearchInput,request:Request,db:Session=Depends(get_db)):
+    m=admin(request,db)
+    if not crowther_search.configured(m.org_id):raise HTTPException(503,"Crowther Search is not configured for this organisation")
+    if not consume_bucket(db,"crowther-research:"+m.org_id,seconds=86400,limit=30,now=int(time.time())):
+        db.rollback();raise HTTPException(429,"Daily research limit reached")
+    db.commit()
+    try:result=crowther_search.research(m.org_id,body)
+    except (ProviderError,ValueError,TypeError,KeyError,AttributeError):raise HTTPException(502,"Crowther Search could not return confirmed evidence") from None
+    return record(db,m,"crowther_research",body.title,result)
