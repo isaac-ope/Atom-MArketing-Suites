@@ -165,3 +165,4 @@ def decide(recommendation_id: str, body: DecisionRequest, request: Request,
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     prompt: str = Field(min_length=1, max_length=8000)
+    dataset_id: str | None = Field(default=None, max_length=100)

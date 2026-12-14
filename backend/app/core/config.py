@@ -33,6 +33,7 @@ class Settings(BaseSettings):
 
     # Optional provider credentials. Never put these into prompts or responses.
     marketing_vault_key: str = ""
+    marketing_external_model_context: bool = False
     google_marketing_client_id: str = ""
     google_marketing_client_secret: str = ""
     google_ads_developer_token: str = ""

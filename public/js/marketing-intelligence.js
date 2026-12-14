@@ -38,9 +38,9 @@
       }
       try {
         const result = await window.AtomAPI.request('/api/agent/chat', {
-          method:'POST', body:JSON.stringify({prompt}), signal:controller.signal
+          method:'POST', body:JSON.stringify({prompt, dataset_id: document.getElementById("atom-evidence-dataset")?.value || null}), signal:controller.signal
         });
-        if (id === generation) message('Atom', '[' + result.data_source + ' / ' + result.source + ']\n' + result.reply);
+        if (id === generation) message('Atom', '[' + result.data_source + ' / ' + result.source + ']\n' + result.reply + (result.model_commentary ? '\n\nModel commentary (review independently):\n' + result.model_commentary : ''));
       } catch (error) {
         if (id === generation && error.name !== 'AbortError') message('Atom', 'Analysis unavailable. No action was performed.');
       }
@@ -105,6 +105,38 @@
     if (!panel) return;
     const controls = el('div',undefined,'section-card');
     controls.append(el('h2','Evidence-backed campaign audit'));
+    const selector = el('select',undefined,'field-input'); selector.id = 'atom-evidence-dataset';
+    selector.setAttribute('aria-label','Dated marketing evidence dataset');
+    const placeholder = el('option','Select dated dataset (or legacy workspace)'); placeholder.value = ''; selector.append(placeholder);
+    const load = el('button','Refresh datasets','btn btn-secondary btn-sm'); load.type='button';
+    const importer = el('input'); importer.type='file'; importer.accept='.json,application/json'; importer.setAttribute('aria-label','Import normalized campaign evidence JSON');
+    const importButton = el('button','Import evidence JSON','btn btn-secondary btn-sm'); importButton.type='button';
+    const resultArea = el('div');
+    async function loadDatasets() {
+      const previousValue=selector.value;
+      try {
+        const result=await window.AtomAPI.request('/api/data/datasets');
+        selector.replaceChildren(placeholder);
+        for(const item of result.items) {
+          const option=el('option',item.provider+' · '+item.account_id+' · '+item.start_date+' to '+item.end_date+' · '+item.source);
+          option.value=item.id; selector.append(option);
+        }
+        if(Array.from(selector.options).some(o=>o.value===previousValue)) selector.value=previousValue;
+      } catch(_) { resultArea.replaceChildren(el('p','Could not load evidence. Sign in and refresh.')); }
+    }
+    load.onclick=loadDatasets;
+    importButton.onclick=async()=>{
+      const file=importer.files?.[0]; if(!file || file.size>16*1024*1024) { resultArea.replaceChildren(el('p','Select a JSON file smaller than 16 MB.')); return; }
+      importButton.disabled=true;
+      try {
+        const payload=JSON.parse(await file.text());
+        const result=await window.AtomAPI.request('/api/data/datasets',{method:'POST',body:JSON.stringify(payload)});
+        await loadDatasets(); selector.value=result.id;
+        resultArea.replaceChildren(el('p','Imported '+result.row_count+' rows. Source: '+result.source+'.'));
+      } catch(_) { resultArea.replaceChildren(el('p','Import rejected. Check the evidence schema and reconciliation totals.')); }
+      finally {importButton.disabled=false;}
+    };
+    controls.append(selector,load,importer,importButton,resultArea);
     const form = el('form');
     const target = el('input'); target.type = 'number'; target.min = '0.01'; target.step = '0.01'; target.max = '1000'; target.placeholder = 'Optional target ROAS (x)'; target.className = 'field-input'; target.setAttribute('aria-label','Target ROAS');
     const run = el('button','Run audit','btn btn-primary btn-sm'); run.type = 'submit';
@@ -116,6 +148,18 @@
       event.preventDefault(); run.disabled = true;
       try {
         const payload = target.value ? {target_roas: Number(target.value)} : {};
+        if(selector.value) {
+          const report=await window.AtomAPI.request('/api/data/datasets/'+encodeURIComponent(selector.value)+'/audit',{method:'POST',body:JSON.stringify(payload)});
+          status.textContent=report.row_count+' rows · '+report.source+' · '+report.reconciliation+' · evidence coverage '+(report.coverage.fraction===null?'unknown':Math.round(report.coverage.fraction*100)+'%');
+          resultArea.replaceChildren();
+          for(const finding of report.findings.filter(x=>x.state!=='not_applicable').slice(0,100)) {
+            const row=el('div',undefined,'insight-card');
+            row.append(el('strong',finding.evidence.campaign_name+' · '+finding.check+' · '+finding.state),el('p',finding.reason));
+            resultArea.append(row);
+          }
+          if(report.findings.length>100) resultArea.append(el('p','Display limited; use the API for the complete report.'));
+          return;
+        }
         const result = await window.AtomAPI.request('/api/intelligence/audits',{method:'POST',body:JSON.stringify(payload)});
         status.textContent = result.report.campaigns.length + ' campaigns audited; ' + result.recommendations.length + ' review recommendations. Source: ' + result.report.source + '.';
         await refreshReviews(reviews);
