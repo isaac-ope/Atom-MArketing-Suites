@@ -93,8 +93,11 @@ def store(db, member, data, source, connection_id=None):
 def capabilities(request: Request, db: Session = Depends(get_db)):
     current_member(request, db)
     from app.services.evidence import PLATFORMS
+    from app.core.config import settings
     return {"native_read_only": sorted(provider_data.NATIVE), "structured_import": list(PLATFORMS),
-            "live_writes": [], "notes": ["Native adapters require provider authorization and live verification.",
+            "implemented_write_adapters": ["google_ads.pause_campaign", "meta_ads.pause_campaign"],
+            "global_pause_gate_enabled": settings.allow_campaign_pause,
+            "live_provider_verification": "required_before_production_enablement", "notes": ["Native adapters require provider authorization and live verification.",
                                         "Structured imports are not verified provider connections."]}
 
 

@@ -40,9 +40,11 @@ def client():
     return httpx.Client(timeout=httpx.Timeout(25.0, connect=5.0), follow_redirects=False, trust_env=False)
 
 
-def call(c, method, url, *, headers=None, params=None, payload=None, form=None):
+def call(c, method, url, *, headers=None, params=None, payload=None, form=None, receipt=None):
     try:
         with c.stream(method, url, headers=headers, params=params, json=payload, data=form) as res:
+            if receipt is not None:
+                receipt.update(http_status=res.status_code, request_id=res.headers.get('request-id') or res.headers.get('x-fb-trace-id'))
             if not 200 <= res.status_code < 300:
                 raise ProviderError(f"Provider request failed (HTTP {res.status_code})")
             buffer = bytearray()
@@ -198,3 +200,79 @@ def fetch_dataset(connection, start: date, end: date):
         raise
     except (KeyError, TypeError, ValueError, OverflowError):
         raise ProviderError("Provider data failed the evidence contract; no dataset stored") from None
+
+
+def campaign_observation(connection, campaign_id):
+    """Verify campaign ownership and current configured status against the selected account."""
+    campaign_id=digits(campaign_id)
+    secret=decrypt(connection.secret)
+    try:
+        with client() as c:
+            if connection.provider=="google_ads":
+                rows=google_rows(c,connection.account_id,google_headers(c,secret,connection.configuration),
+                    f"SELECT campaign.id, campaign.name, campaign.status FROM campaign WHERE campaign.id = {campaign_id} LIMIT 1")
+                if len(rows)!=1 or str(rows[0]["campaign"]["id"])!=campaign_id:
+                    raise ProviderError("Campaign not found in verified account")
+                campaign=rows[0]["campaign"]
+                return {"campaign_id":campaign_id,"name":campaign["name"],"status":campaign["status"],
+                        "account_id":connection.account_id,"provider":connection.provider}
+            if connection.provider=="meta_ads":
+                data=call(c,"GET",meta_url(campaign_id),headers=meta_headers(secret),params={"fields":"id,account_id,name,status"})
+                if str(data.get("id"))!=campaign_id or str(data.get("account_id"))!=connection.account_id:
+                    raise ProviderError("Campaign not found in verified account")
+                return {"campaign_id":campaign_id,"name":data["name"],"status":data["status"],
+                        "account_id":connection.account_id,"provider":connection.provider}
+    except (KeyError,TypeError,ValueError):
+        raise ProviderError("Invalid campaign observation") from None
+    raise ProviderError("Unsupported provider")
+
+
+def google_pause_payload(connection,campaign_id):
+    return {"operations":[{"updateMask":"status","update":{
+        "resourceName":f"customers/{digits(connection.account_id)}/campaigns/{digits(campaign_id)}",
+        "status":"PAUSED"}}],"partialFailure":False}
+
+
+def google_campaign_mutate_url(connection):
+    version=settings.google_ads_api_version
+    if not re.fullmatch(r"v[0-9]{1,3}",version):
+        raise ProviderError("Invalid Google Ads API version")
+    return f"https://googleads.googleapis.com/{version}/customers/{digits(connection.account_id)}/campaigns:mutate"
+
+
+def validate_pause(connection,campaign_id,expected_status):
+    observation=campaign_observation(connection,campaign_id)
+    if observation["status"]!=expected_status or expected_status not in ("ACTIVE","ENABLED"):
+        raise ProviderError("Campaign status changed; a fresh preview is required")
+    if connection.provider=="google_ads":
+        with client() as c:
+            call(c,"POST",google_campaign_mutate_url(connection),
+                 headers=google_headers(c,decrypt(connection.secret),connection.configuration),
+                 payload={**google_pause_payload(connection,campaign_id),"validateOnly":True})
+        return "google_validate_only_passed"
+    if connection.provider=="meta_ads":
+        return "meta_ownership_and_status_verified_no_dry_run"
+    raise ProviderError("Unsupported provider")
+
+
+def dispatch_pause(connection,campaign_id):
+    """One mutation attempt; callers MUST reconcile uncertainty, never blindly retry."""
+    receipt={}
+    secret=decrypt(connection.secret)
+    with client() as c:
+        if connection.provider=="google_ads":
+            result=call(c,"POST",google_campaign_mutate_url(connection),
+                        headers=google_headers(c,secret,connection.configuration),
+                        payload=google_pause_payload(connection,campaign_id),receipt=receipt)
+            resources=[row.get("resourceName") for row in result.get("results",[])]
+            expected=f"customers/{connection.account_id}/campaigns/{campaign_id}"
+            if expected not in resources:
+                raise ProviderError("Mutation acknowledgement did not identify the campaign")
+        elif connection.provider=="meta_ads":
+            result=call(c,"POST",meta_url(digits(campaign_id)),headers=meta_headers(secret),
+                        form={"status":"PAUSED"},receipt=receipt)
+            if result.get("success") is not True:
+                raise ProviderError("Provider did not acknowledge mutation")
+        else:
+            raise ProviderError("Unsupported provider")
+    return receipt
