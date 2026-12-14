@@ -58,6 +58,13 @@ class Settings(BaseSettings):
     marketing_smtp_from: str = ""
     marketing_sender_address: str = ""
     marketing_mastodon_base_url: str = ""
+    marketing_comfy_base_url: str = ""
+    marketing_comfy_api_key: str = ""
+    marketing_comfy_workflows: str = ""
+    marketing_atom_connect_url: str = ""
+    marketing_atom_connect_introspection_url: str = ""
+    marketing_atom_connect_introspection_token: str = ""
+    marketing_atom_connect_tenancies: str = ""
 
     class Config:
         env_file = ".env"
