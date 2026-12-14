@@ -1,6 +1,7 @@
 /* Record-first application surfaces, using shared Crowther primitives. */
 window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,fail,loading,row,lines,dateText,pct,readJSON,jsonDownload,download,draw,select})=>{
   const id=encodeURIComponent,admin=()=>window.AtomState?.roles?.includes('app_admin');
+  const options=(items,label)=>[['','Select…'],...items.map(item=>[item.id,label(item)])];
   const human=x=>String(x||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
   const stages=['lead','qualified','opportunity','customer','lost'];
   const stageName=x=>human(x);
@@ -18,7 +19,7 @@ window.AtomProductWorkspaces=({api,e,btn,card,status,field,formIn,submit,empty,f
     const previous=document.activeElement;host.append(d);d.addEventListener('close',()=>{d.remove();if(previous?.isConnected)previous.focus();});
     d.addEventListener('cancel',event=>{if(d.querySelector('[aria-busy="true"]'))event.preventDefault();});
     d.addEventListener('click',event=>{if(event.target===d&&!d.querySelector('[aria-busy="true"]'))d.close();});
-    build(body,d);d.showModal();
+    try{build(body,d);d.showModal();}catch(err){d.remove();if(previous?.isConnected)previous.focus();window.AtomUI?.toast('Could not open dialog: '+err.message);throw err;}
     return d;
   }
   function modalForm(host,title,desc,build,save,label,onSaved){
