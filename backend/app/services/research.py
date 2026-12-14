@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app.services.growth import Contract,Short,http_url
 from app.services import provider_data as pd,website_scan as ws
 from app.core.database import SessionLocal
+from app.core.telemetry import record_transition
 from app.models.research import CompetitorWatch,CompetitorRun,ResearchRecord
 from app.models.user import User,Organization
 
@@ -101,7 +102,8 @@ def competitor_tick():
             .values(next_run=now+w.interval_hours*3600),execution_options={"synchronize_session":False})
         if result.rowcount!=1:db.rollback();return False
         run=CompetitorRun(org_id=w.org_id,watch_id=w.id,scheduled_for=slot,started_at=now,status="running");db.add(run)
-        try:db.commit()
+        try:
+            db.flush();record_transition(db,w.org_id,'competitor',run.id,'claimed');db.commit()
         except IntegrityError:db.rollback();return False
         try:
             member=db.query(User).filter_by(id=w.created_by,org_id=w.org_id).first()
@@ -114,7 +116,7 @@ def competitor_tick():
             data["previous_record_id"]=prev.id if prev else None
             data["changed_fields"]=[k for k,v in data["observed"].items() if prev and prev.payload["observed"].get(k)!=v]
             row=ResearchRecord(org_id=w.org_id,kind="competitor",title=w.name,payload=data,created_by=w.created_by,created_at=now)
-            db.add(row);db.flush();run.record_id=row.id;run.status="succeeded";db.commit()
+            db.add(row);db.flush();run.record_id=row.id;run.status="succeeded";record_transition(db,w.org_id,'competitor',run.id,'succeeded');db.commit()
         except Exception:
             db.rollback();db.execute(update(CompetitorRun).where(CompetitorRun.id==run.id,CompetitorRun.status=="running").values(status="failed"));db.commit()
         return True

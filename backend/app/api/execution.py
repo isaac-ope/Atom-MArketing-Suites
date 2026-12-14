@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.telemetry import record_transition
 from app.api.marketing_intelligence import current_member,review_permission,check_write_origin
 from app.api.marketing_data import owned_dataset
 from app.models.marketing_data import DataConnection
@@ -248,6 +249,7 @@ def finish(db,row,status,result,release=True):
         db.execute(update(ExecutionPolicy).where(ExecutionPolicy.org_id==row.org_id,
                     ExecutionPolicy.active_intent==row.id).values(active_intent=None),
                     execution_options={"synchronize_session":False})
+    record_transition(db,row.org_id,'advertising',row.id,status)
     db.commit();db.refresh(row)
     return intent_view(row)
 
@@ -283,6 +285,7 @@ def execute(intent_id:str,body:ExecuteInput,request:Request,db:Session=Depends(g
         started_at=int(time.time())),execution_options={"synchronize_session":False})
     if claimed.rowcount!=1 or changed.rowcount!=1:
         db.rollback();raise HTTPException(409,"Execution limit, competing operation or expired intent")
+    record_transition(db,row.org_id,'advertising',row.id,'executing')
     db.commit();db.refresh(row)
     try:
         operation=row.preview["operation"]

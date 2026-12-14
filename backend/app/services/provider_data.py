@@ -7,6 +7,7 @@ from datetime import date
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from app.core.config import settings
+from app.core.telemetry import dependency_span, provider_name
 from app.services.evidence import DatasetInput, DailyRow
 
 MAX_BYTES = 16 * 1024 * 1024
@@ -41,6 +42,10 @@ def client():
 
 
 def call(c, method, url, *, headers=None, params=None, payload=None, form=None, receipt=None):
+    with dependency_span(provider_name(url),method):
+        return _call(c,method,url,headers=headers,params=params,payload=payload,form=form,receipt=receipt)
+
+def _call(c, method, url, *, headers=None, params=None, payload=None, form=None, receipt=None):
     try:
         with c.stream(method, url, headers=headers, params=params, json=payload, data=form) as res:
             if receipt is not None:

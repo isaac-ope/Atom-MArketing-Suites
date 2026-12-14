@@ -23,6 +23,8 @@ from app.api.delivery import router as delivery_router
 from app.api.research import router as research_router
 from app.api.media import router as media_router
 from app.api.ecosystem import router as ecosystem_router
+from app.api.operations import router as operations_router
+from app.core.telemetry import TelemetryMiddleware, configure, emit
 
 app = FastAPI(
     title=settings.app_name,
@@ -45,6 +47,7 @@ app.add_middleware(
         * (["http://localhost:3000", "http://127.0.0.1:3000"] if settings.debug else []),
     ],
     allow_credentials=True,
+    expose_headers=['X-Request-ID','X-Trace-ID'],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -57,6 +60,8 @@ app.add_middleware(
     max_age=3600,
     https_only=not settings.debug,
 )
+
+app.add_middleware(TelemetryMiddleware)
 
 # Routers
 app.include_router(auth_router)
@@ -73,14 +78,17 @@ app.include_router(delivery_router)
 app.include_router(research_router)
 app.include_router(media_router)
 app.include_router(ecosystem_router)
+app.include_router(operations_router)
 app.include_router(public_router)
 
 
 @app.on_event("startup")
 async def startup():
     """Initialize database and seed on startup."""
+    configure('atom-marketing-api')
     validate_runtime()
     init_db()
+    emit('service.ready')
     if settings.debug and settings.auth_mode == 'crowther_sso':
         db = SessionLocal()
         try:

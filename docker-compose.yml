@@ -42,7 +42,7 @@ services:
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-atom}:${POSTGRES_PASSWORD:-atom}@postgres:5432/${POSTGRES_DB:-atom_marketing}
       - SESSION_SECRET_KEY=${SESSION_SECRET_KEY:-change-this-to-a-random-secret}
-      - DEBUG=${DEBUG:-true}
+      - DEBUG=${DEBUG:-false}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
       - SSO_CLIENT_ID=${SSO_CLIENT_ID:-}
       - SSO_CLIENT_SECRET=${SSO_CLIENT_SECRET:-}
@@ -79,11 +79,23 @@ services:
       - MARKETING_ATOM_CONNECT_INTROSPECTION_URL=${MARKETING_ATOM_CONNECT_INTROSPECTION_URL:-}
       - MARKETING_ATOM_CONNECT_INTROSPECTION_TOKEN=${MARKETING_ATOM_CONNECT_INTROSPECTION_TOKEN:-}
       - MARKETING_ATOM_CONNECT_TENANCIES=${MARKETING_ATOM_CONNECT_TENANCIES:-}
+      - MARKETING_TELEMETRY_ENABLED=${MARKETING_TELEMETRY_ENABLED:-true}
+      - MARKETING_TRACE_SAMPLE_RATE=${MARKETING_TRACE_SAMPLE_RATE:-1.0}
+      - MARKETING_OPERATIONS_RETENTION_DAYS=${MARKETING_OPERATIONS_RETENTION_DAYS:-90}
+      - MARKETING_LOG_LEVEL=${MARKETING_LOG_LEVEL:-INFO}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      - OTEL_EXPORTER_OTLP_HEADERS=${OTEL_EXPORTER_OTLP_HEADERS:-}
       - MARKETING_WORKER_ENABLED=${MARKETING_WORKER_ENABLED:-false}
       - MARKETING_AD_BUDGET_CAPS=${MARKETING_AD_BUDGET_CAPS:-}
       - MARKETING_ALLOW_CAMPAIGN_RESUME=${MARKETING_ALLOW_CAMPAIGN_RESUME:-false}
       - ALLOW_CAMPAIGN_PAUSE=${ALLOW_CAMPAIGN_PAUSE:-false}
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-openai/gpt-4o-mini}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/ready',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     ports:
       - "127.0.0.1:8001:8001"
 
@@ -95,6 +107,8 @@ services:
     environment:
       MARKETING_WORKER_ENABLED: "true"
     ports: !reset []
+    healthcheck:
+      disable: true
 
   delivery-worker:
     extends:
@@ -102,6 +116,8 @@ services:
     profiles: ["delivery"]
     command: ["python", "-m", "app.services.delivery_worker"]
     ports: !reset []
+    healthcheck:
+      disable: true
 
   atom-web:
     build:

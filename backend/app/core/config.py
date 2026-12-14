@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     marketing_atom_connect_introspection_url: str = ""
     marketing_atom_connect_introspection_token: str = ""
     marketing_atom_connect_tenancies: str = ""
+    marketing_telemetry_enabled: bool = True
+    marketing_trace_sample_rate: float = 1.0
+    marketing_operations_retention_days: int = 90
+    marketing_log_level: Literal["DEBUG","INFO","WARNING","ERROR"] = "INFO"
 
     class Config:
         env_file = ".env"

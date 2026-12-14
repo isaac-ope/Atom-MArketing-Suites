@@ -2,6 +2,7 @@
 import logging,time
 from sqlalchemy import update
 from app.core.config import settings,validate_runtime
+from app.core.telemetry import configure,worker_span,record_transition,heartbeat
 from app.core.database import SessionLocal,init_db
 from app.core.local_auth import consume_bucket
 from app.models.delivery import DeliveryPlan,DeliveryJob,SocialConnection
@@ -23,13 +24,18 @@ def claim(db,now):
                 db.execute(update(DeliveryJob).where(DeliveryJob.id==r.id,DeliveryJob.status=="queued").values(status="cancelled",finished_at=now));db.commit();continue
         changed=db.execute(update(DeliveryJob).where(DeliveryJob.id==r.id,DeliveryJob.status=="queued")
                            .values(status="dispatching",started_at=now),execution_options={"synchronize_session":False})
-        if changed.rowcount==1:db.commit();return r.id
+        if changed.rowcount==1:
+            record_transition(db,r.org_id,'delivery',r.id,'claimed')
+            db.commit();return r.id
         db.rollback()
     return None
 
 def finish(db,id,status,receipt):
-    db.execute(update(DeliveryJob).where(DeliveryJob.id==id,DeliveryJob.status=="dispatching")
+    changed=db.execute(update(DeliveryJob).where(DeliveryJob.id==id,DeliveryJob.status=="dispatching")
         .values(status=status,receipt=receipt,finished_at=int(time.time())),execution_options={"synchronize_session":False})
+    if changed.rowcount==1:
+        row=db.get(DeliveryJob,id)
+        record_transition(db,row.org_id,'delivery',id,status)
     db.commit()
 
 def execute(db,id):
@@ -81,16 +87,19 @@ def tick():
         db.commit();id=claim(db,now)
     if not id:return False
     with SessionLocal() as db:
-        try:execute(db,id)
+        try:
+            with worker_span('delivery',id):execute(db,id)
         except Exception:
             db.rollback();finish(db,id,"uncertain",{"reason":"Dispatch interrupted; reconcile manually"})
     return True
 
 def main():
     if not settings.marketing_delivery_enabled:raise RuntimeError("MARKETING_DELIVERY_ENABLED is false")
+    configure('atom-marketing-delivery')
     validate_runtime();init_db()
     while True:
         try:
+            heartbeat('delivery')
             if not tick():time.sleep(10)
         except Exception:
             LOG.error("Delivery worker unavailable");time.sleep(30)

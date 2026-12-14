@@ -53,6 +53,7 @@ def current_member(request: Request, db: Session):
     user = db.query(User).filter(User.id == claims["user_id"], User.org_id == org_id).first()
     if not user or not db.get(Organization, org_id):
         raise HTTPException(403, "Organisation membership required")
+    request.state.telemetry_member = (user.org_id, user.id)
     return user
 
 

@@ -5,6 +5,7 @@ from datetime import date,timedelta
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from app.core.config import settings,validate_runtime
+from app.core.telemetry import configure, worker_span, record_transition, heartbeat, emit, prune_operations
 from app.core.database import SessionLocal,init_db
 from app.models.monitoring import MarketingSchedule,MonitoringRun
 from app.models.marketing_data import DataConnection,MarketingDataset
@@ -35,6 +36,8 @@ def claim(db,now):
                           scheduled_for=slot,started_at=now,status="running")
         db.add(run)
         try:
+            db.flush()
+            record_transition(db,run.org_id,'monitoring',run.id,'claimed')
             db.commit()
         except IntegrityError:
             db.rollback()
@@ -55,6 +58,9 @@ def finish(db,run_id,status,result,dataset_id=None):
     changed=db.execute(update(MonitoringRun).where(MonitoringRun.id==run_id,MonitoringRun.status=="running")
         .values(status=status,finished_at=int(time.time()),result=result,dataset_id=dataset_id),
         execution_options={"synchronize_session":False})
+    if changed.rowcount==1:
+        row=db.get(MonitoringRun,run_id)
+        record_transition(db,row.org_id,'monitoring',run_id,status)
     db.commit()
     return changed.rowcount==1
 
@@ -120,7 +126,7 @@ def tick():
         return False
     with SessionLocal() as db:
         try:
-            execute(db,run_id)
+            with worker_span('monitoring',run_id):execute(db,run_id)
         except Exception:
             db.rollback()
             # No provider response, raw credentials or tenant payloads are logged.
@@ -132,14 +138,16 @@ def tick():
 def main():
     if not settings.marketing_worker_enabled:
         raise RuntimeError("MARKETING_WORKER_ENABLED must be true")
+    configure('atom-marketing-monitoring')
     validate_runtime()
     init_db()
-    logging.basicConfig(level=logging.INFO)
     while True:
         try:
             from app.services.research import competitor_tick
+            heartbeat('monitoring')
+            prune_operations()
             ran=tick()
-            watched=competitor_tick()
+            with worker_span('competitor'):watched=competitor_tick()
             if not ran and not watched:
                 time.sleep(15)
         except Exception:
