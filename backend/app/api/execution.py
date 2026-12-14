@@ -7,7 +7,7 @@ import hashlib,json,time
 from datetime import date,datetime,timezone
 from typing import Literal
 from fastapi import APIRouter,Depends,HTTPException,Request,Query
-from pydantic import BaseModel,ConfigDict,Field
+from pydantic import BaseModel,ConfigDict,Field,model_validator
 from sqlalchemy import update,case
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -36,10 +36,16 @@ class PolicyInput(Contract):
 
 
 class PreviewInput(Contract):
+    operation:Literal['pause_campaign','resume_campaign','set_daily_budget']='pause_campaign'
+    budget_provider_units:int|None=Field(default=None,gt=0,le=10**15)
     dataset_id:str=Field(min_length=1,max_length=100)
     campaign_id:str=Field(pattern=r"^[0-9]{1,30}$")
     request_key:str=Field(min_length=8,max_length=100,pattern=r"^[A-Za-z0-9_.:-]+$")
     reason:str=Field(min_length=10,max_length=1000)
+    @model_validator(mode="after")
+    def valid(self):
+        if (self.operation=="set_daily_budget")!=(self.budget_provider_units is not None):raise ValueError("Provide budget units only for a budget change")
+        return self
 
 
 class ReviewInput(Contract):
@@ -48,7 +54,7 @@ class ReviewInput(Contract):
 
 
 class ExecuteInput(Contract):
-    confirm:Literal["pause_campaign"]
+    confirm:Literal["pause_campaign","resume_campaign","set_daily_budget"]
     preview_fingerprint:str=Field(pattern=r"^[a-f0-9]{64}$")
 
 
@@ -64,7 +70,7 @@ def policy_view(row):
     return {"enabled":row.enabled if row else False,"revision":row.revision if row else 0,
             "daily_limit":row.daily_limit if row else 1,"global_gate":settings.allow_campaign_pause,
             "active_intent":row.active_intent if row else None,
-            "operation":"pause_campaign","live_verification_required":True}
+            "operations":["pause_campaign","resume_campaign","set_daily_budget"],"resume_enabled":settings.marketing_allow_campaign_resume,"budget_ceiling_configured":bool(settings.marketing_ad_budget_caps),"live_verification_required":True}
 
 
 def intent_view(row):
@@ -171,19 +177,21 @@ def preview(body:PreviewInput,request:Request,db:Session=Depends(get_db)):
         raise HTTPException(409,"Dataset no longer matches connected account")
     prior=connection_digest(connection);revision=policy.revision
     try:
-        observation=provider_data.campaign_observation(connection,body.campaign_id)
+        observation=provider_data.campaign_observation(connection,body.campaign_id) if body.operation=="pause_campaign" else provider_data.budget_observation(connection,body.campaign_id)
+        if body.operation!="pause_campaign":provider_data.validate_budget_limit(connection,body.operation,observation,body.budget_provider_units)
     except provider_data.ProviderError:
         raise HTTPException(502,"Provider ownership or current campaign state unavailable") from None
-    if observation["status"] not in ("ACTIVE","ENABLED"):
+    if body.operation=="pause_campaign" and observation["status"] not in ("ACTIVE","ENABLED"):
         raise HTTPException(409,"Only currently active campaigns can be proposed for pause")
     db.refresh(connection);db.refresh(policy)
     if not connection.enabled or connection_digest(connection)!=prior or not policy.enabled or policy.revision!=revision:
         raise HTTPException(409,"Connection or policy changed during preview")
     now=int(time.time())
-    detail={"operation":"pause_campaign","before":observation,"after_status":"PAUSED",
+    detail={"operation":body.operation,"before":observation,"after_status":"PAUSED" if body.operation=="pause_campaign" else ("ENABLED" if connection.provider=="google_ads" else "ACTIVE") if body.operation=="resume_campaign" else observation["status"],
+            "after_budget_amount":body.budget_provider_units,
             "dataset_fingerprint":dataset.fingerprint,"dataset_period":[dataset.start_date,dataset.end_date],
             "policy_revision":revision,"expires_at":now+PREVIEW_TTL,
-            "effect":"Stops future campaign delivery subject to provider processing. No budget increase. Resume is manual."}
+            "effect":"Stops future campaign delivery; no budget increase." if body.operation=="pause_campaign" else "Enables delivery within the configured campaign budget; actual delivery and spend depend on the provider." if body.operation=="resume_campaign" else "Sets a provider daily budget; this is not a hard daily spending guarantee."}
     row=ExecutionIntent(org_id=member.org_id,request_key=body.request_key,request_digest=req_digest,
                         connection_id=connection.id,dataset_id=dataset.id,campaign_id=body.campaign_id,
                         requested_by=member.id,policy_revision=revision,connection_digest=prior,
@@ -248,11 +256,12 @@ def finish(db,row,status,result,release=True):
 def execute(intent_id:str,body:ExecuteInput,request:Request,db:Session=Depends(get_db)):
     member=member_admin(request,db)
     row=owned_intent(db,member.org_id,intent_id)
-    if row.status in ("verified","reconciliation_required","reconciled_paused","reconciled_not_paused","failed_preflight"):
+    if row.status in ("verified","reconciliation_required","reconciled_paused","reconciled_not_paused","reconciled_target","reconciled_other","failed_preflight"):
         return intent_view(row)
     if not settings.allow_campaign_pause:
         raise HTTPException(409,"Global provider mutation gate is disabled")
     assert_preview(row,body.preview_fingerprint)
+    if body.confirm!=row.preview["operation"]:raise HTTPException(409,"Confirmation must match the approved operation")
     if row.status!="approved" or not row.reviewed_by or member.id!=row.reviewed_by or member.id==row.requested_by:
         raise HTTPException(403,"Only the separate approving administrator may explicitly execute")
     if not active_admin(db,row.org_id,row.requested_by):
@@ -276,7 +285,13 @@ def execute(intent_id:str,body:ExecuteInput,request:Request,db:Session=Depends(g
         db.rollback();raise HTTPException(409,"Execution limit, competing operation or expired intent")
     db.commit();db.refresh(row)
     try:
-        validation=provider_data.validate_pause(connection,row.campaign_id,row.preview["before"]["status"])
+        operation=row.preview["operation"]
+        if operation=="pause_campaign":
+            validation=provider_data.validate_pause(connection,row.campaign_id,row.preview["before"]["status"])
+        else:
+            observed=provider_data.budget_observation(connection,row.campaign_id)
+            if observed!=row.preview["before"]:raise provider_data.ProviderError("Budget or status changed")
+            validation=provider_data.budget_mutation(connection,row.preview,True)
     except Exception:
         db.rollback()
         return finish(db,row,"failed_preflight",{"reason":"Provider state or validation failed; no mutation dispatched"})
@@ -290,17 +305,29 @@ def execute(intent_id:str,body:ExecuteInput,request:Request,db:Session=Depends(g
         return finish(db,row,"failed_preflight",{"reason":"Policy, approval or connection changed; no mutation dispatched"})
     # Never retry this dispatch. A timeout may mean the provider already applied it.
     try:
-        receipt=provider_data.dispatch_pause(connection,row.campaign_id)
-        observation=provider_data.campaign_observation(connection,row.campaign_id)
+        if operation=="pause_campaign":
+            receipt=provider_data.dispatch_pause(connection,row.campaign_id)
+            observation=provider_data.campaign_observation(connection,row.campaign_id)
+        else:
+            receipt=provider_data.budget_mutation(connection,row.preview,False)
+            observation=provider_data.budget_observation(connection,row.campaign_id)
     except Exception:
         db.rollback()
         return finish(db,row,"reconciliation_required",{"validation":validation,"reason":"Mutation outcome uncertain; inspect provider state before any further action"},release=False)
-    if observation["status"]!="PAUSED":
+    if not target_matches(row.preview,observation):
         return finish(db,row,"reconciliation_required",{"validation":validation,"receipt":receipt,"observation":observation,
-            "reason":"Provider did not confirm paused state"},release=False)
+            "reason":"Provider did not confirm the approved target"},release=False)
     return finish(db,row,"verified",{"validation":validation,"receipt":receipt,"observation":observation,
-                                    "rollback":"Manual provider resume requires a new decision"})
+                                    "rollback":"Any reversal requires a fresh reviewed intent or manual provider-console decision"})
 
+
+def target_matches(preview,observation):
+    if observation.get("status")!=preview["after_status"]:return False
+    if preview["operation"]=="set_daily_budget":
+        return observation.get("budget_resource")==preview["before"]["budget_resource"] and observation.get("budget_amount")==preview["after_budget_amount"] and observation.get("currency")==preview["before"]["currency"]
+    if preview["operation"]=="resume_campaign":
+        return observation.get("budget_amount")==preview["before"]["budget_amount"] and observation.get("budget_resource")==preview["before"]["budget_resource"]
+    return True
 
 @router.post("/intents/{intent_id}/reconcile")
 def reconcile(intent_id:str,request:Request,db:Session=Depends(get_db)):
@@ -314,10 +341,10 @@ def reconcile(intent_id:str,request:Request,db:Session=Depends(get_db)):
     if connection_digest(connection)!=row.connection_digest:
         raise HTTPException(409,"Connection changed; resolve in provider console")
     try:
-        observation=provider_data.campaign_observation(connection,row.campaign_id)
+        observation=provider_data.campaign_observation(connection,row.campaign_id) if row.preview["operation"]=="pause_campaign" else provider_data.budget_observation(connection,row.campaign_id)
     except provider_data.ProviderError:
         raise HTTPException(502,"Provider state unavailable; no mutation was sent") from None
-    state="reconciled_paused" if observation["status"]=="PAUSED" else "reconciled_not_paused"
+    state=("reconciled_paused" if observation["status"]=="PAUSED" else "reconciled_not_paused") if row.preview["operation"]=="pause_campaign" else ("reconciled_target" if target_matches(row.preview,observation) else "reconciled_other")
     changed=db.execute(update(ExecutionIntent).where(ExecutionIntent.id==row.id,
         ExecutionIntent.org_id==row.org_id,ExecutionIntent.status.in_(["executing","reconciliation_required"]))
         .values(status=state,finished_at=int(time.time()),result={"observation":observation,

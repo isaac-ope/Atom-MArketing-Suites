@@ -95,7 +95,7 @@ def capabilities(request: Request, db: Session = Depends(get_db)):
     from app.services.evidence import PLATFORMS
     from app.core.config import settings
     return {"native_read_only": sorted(provider_data.NATIVE), "structured_import": list(PLATFORMS),
-            "implemented_write_adapters": ["google_ads.pause_campaign", "meta_ads.pause_campaign"],
+            "implemented_write_adapters": ["google_ads.pause_campaign", "meta_ads.pause_campaign", "google_ads.resume_campaign", "meta_ads.resume_campaign", "google_ads.set_daily_budget", "meta_ads.set_daily_budget"],
             "global_pause_gate_enabled": settings.allow_campaign_pause,
             "live_provider_verification": "required_before_production_enablement", "notes": ["Native adapters require provider authorization and live verification.",
                                         "Structured imports are not verified provider connections."]}

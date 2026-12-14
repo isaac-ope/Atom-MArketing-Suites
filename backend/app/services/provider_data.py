@@ -276,3 +276,80 @@ def dispatch_pause(connection,campaign_id):
         else:
             raise ProviderError("Unsupported provider")
     return receipt
+
+
+def budget_observation(connection,campaign_id):
+    """Daily budget only; reject shared, scheduled, lifetime or unsupported budgets."""
+    campaign_id=digits(campaign_id)
+    secret=decrypt(connection.secret)
+    try:
+        with client() as c:
+            if connection.provider=="google_ads":
+                rows=google_rows(c,connection.account_id,google_headers(c,secret,connection.configuration),
+                    "SELECT campaign.id, campaign.name, campaign.status, campaign_budget.resource_name, campaign_budget.amount_micros, "
+                    "campaign_budget.period, campaign_budget.explicitly_shared, campaign_budget.reference_count, campaign_budget.type, "
+                    f"customer.currency_code FROM campaign WHERE campaign.id = {campaign_id} LIMIT 1")
+                if len(rows)!=1:raise ProviderError("Campaign not found")
+                r=rows[0];campaign=r["campaign"];budget=r["campaignBudget"];resource=budget["resourceName"]
+                if (str(campaign["id"])!=campaign_id or r["customer"]["currencyCode"]!=connection.currency
+                    or not re.fullmatch(r"customers/"+digits(connection.account_id)+r"/campaignBudgets/[0-9]+",resource)
+                    or budget.get("period")!="DAILY" or budget.get("explicitlyShared",False) is not False
+                    or int(budget.get("referenceCount",0))!=1 or budget.get("type")!="STANDARD"):
+                    raise ProviderError("Shared or unsupported Google budget")
+                amount=int(budget["amountMicros"]);unit="micros";state=campaign["status"]
+            elif connection.provider=="meta_ads":
+                r=call(c,"GET",meta_url(campaign_id),headers=meta_headers(secret),params={"fields":
+                    "id,account_id,name,status,daily_budget,lifetime_budget,buying_type,is_budget_schedule_enabled,is_adset_budget_sharing_enabled"})
+                if str(r["id"])!=campaign_id or str(r["account_id"])!=connection.account_id or r.get("buying_type")!="AUCTION" or int(r.get("lifetime_budget",0))>0 or r.get("is_budget_schedule_enabled",False) or r.get("is_adset_budget_sharing_enabled",False):
+                    raise ProviderError("Unsupported Meta campaign budget")
+                amount=int(r["daily_budget"]);unit="provider_minor_units";state=r["status"];resource=campaign_id;campaign=r
+            else:raise ProviderError("Unsupported provider")
+            if amount<=0:raise ProviderError("No positive campaign-level daily budget")
+            return {"campaign_id":campaign_id,"name":campaign["name"],"status":state,"account_id":connection.account_id,
+                "provider":connection.provider,"budget_resource":resource,"budget_amount":amount,
+                "budget_unit":unit,"currency":connection.currency}
+    except (KeyError,TypeError,ValueError):raise ProviderError("Budget unavailable or unsupported") from None
+
+def validate_budget_limit(connection,operation,observation,target=None):
+    try:
+        cap=json.loads(settings.marketing_ad_budget_caps)[connection.org_id][connection.provider][connection.currency]
+        if type(cap) is not int or not 0<cap<=10**15:raise ValueError()
+    except (ValueError,KeyError,TypeError):raise ProviderError("No operator-approved campaign budget ceiling for this tenant/provider/currency") from None
+    current=observation["budget_amount"]
+    if operation=="resume_campaign":
+        if not settings.marketing_allow_campaign_resume or observation["status"]!="PAUSED" or current>cap:
+            raise ProviderError("Resume is disabled or the configured budget exceeds its ceiling")
+    elif operation=="set_daily_budget":
+        if type(target) is not int or not 0<target<=cap or target==current or (target>current and target*4>current*5):
+            raise ProviderError("Budget must be positive, within the operator ceiling, and increase by no more than 25% per change")
+        if observation["status"] not in ("ACTIVE","ENABLED","PAUSED"):raise ProviderError("Unsupported campaign state")
+    else:raise ProviderError("Unsupported budget operation")
+    return cap
+
+def budget_mutation(connection,preview,validate_only):
+    operation=preview["operation"];before=preview["before"];campaign_id=before["campaign_id"]
+    target=preview.get("after_budget_amount")
+    validate_budget_limit(connection,operation,before,target)
+    receipt={};secret=decrypt(connection.secret)
+    with client() as c:
+        if connection.provider=="google_ads":
+            if operation=="resume_campaign":
+                endpoint=google_campaign_mutate_url(connection)
+                resource=f"customers/{connection.account_id}/campaigns/{campaign_id}"
+                payload={"operations":[{"updateMask":"status","update":{"resourceName":resource,"status":"ENABLED"}}]}
+            else:
+                endpoint=google_campaign_mutate_url(connection).replace("/campaigns:mutate","/campaignBudgets:mutate")
+                resource=before["budget_resource"]
+                payload={"operations":[{"updateMask":"amount_micros","update":{"resourceName":resource,"amountMicros":str(target)}}]}
+            r=call(c,"POST",endpoint,headers=google_headers(c,secret,connection.configuration),
+                payload={**payload,"validateOnly":validate_only,"partialFailure":False},receipt=receipt)
+            if not validate_only and resource not in [v.get("resourceName") for v in r.get("results",[])]:
+                raise ProviderError("Mutation acknowledgement missing resource")
+        else:
+            form={"status":"ACTIVE"} if operation=="resume_campaign" else {"daily_budget":str(target)}
+            if validate_only:
+                # Meta documents validate_only for creation, not every update. Do not assume it is safe on update.
+                return {"validation":"meta_current_state_verified_no_dry_run"}
+            r=call(c,"POST",meta_url(campaign_id),headers=meta_headers(secret),form=form,receipt=receipt)
+            if r.get("success") is not True:raise ProviderError("Provider acknowledgement missing")
+    return receipt
