@@ -156,3 +156,28 @@ class GrowthAPITests(unittest.TestCase):
         self.assertEqual(self.client.get(path+"?include_evidence=true").json()["evidence"]["title"],payload["title"])
         self.login("admin-b","b")
         self.assertEqual(self.client.get(path).status_code,404)
+
+
+class ModelProbeTests(GrowthAPITests):
+    def test_explicit_probe_records_answer_and_replay_is_idempotent(self):
+        from app.services.visibility import ProbeRequest
+        self.login()
+        body={"title":"Configured model check","brand":{"name":"Atom"},"competitors":[{"name":"Ryze"}],
+              "prompt":{"id":"p1","text":"Which marketing tools are available?","intent":"discovery"},
+              "locale":"en-NG","request_key":"test-probe-123456","confirm_model_call":True}
+        with patch.object(settings,"marketing_visibility_probes_enabled",False):
+            self.assertEqual(self.client.post("/api/growth/visibility/probes",json=body).status_code,503)
+        with patch.object(settings,"marketing_visibility_probes_enabled",True),patch.object(settings,"marketing_model_base_url","http://model:8000/v1"),patch.object(settings,"marketing_model_name","test-model"):
+            study=ProbeRequest.model_validate(body).study("test-model","answered","Atom and Ryze.")
+            with patch("app.services.visibility.collect_model_answer",return_value=study) as call:
+                first=self.client.post("/api/growth/visibility/probes",json=body)
+                self.assertEqual(first.status_code,201,first.text)
+                second=self.client.post("/api/growth/visibility/probes",json=body)
+                self.assertEqual(first.json(),second.json())
+                self.assertEqual(call.call_count,1)
+            report=self.client.get("/api/growth/visibility/studies/"+first.json()["study_id"]).json()
+            self.assertEqual(report["study"]["source"],"server_model_observation")
+            self.assertEqual(report["report"]["groups"][0]["surface"],"model_api")
+            self.assertIsNone(report["report"]["groups"][0]["entities"][0]["citation_rate"])
+            self.login("admin-b","b")
+            self.assertEqual(self.client.get("/api/growth/visibility/studies/"+first.json()["study_id"]).status_code,404)

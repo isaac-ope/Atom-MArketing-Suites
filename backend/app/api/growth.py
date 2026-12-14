@@ -1,5 +1,5 @@
 """Growth workspace: brand, revisioned creative, safe export and observed GEO."""
-import time
+import time,hashlib,json
 from fastapi import APIRouter,Depends,HTTPException,Request,Query
 from fastapi.responses import Response
 from sqlalchemy import update
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.config import settings
 from app.api.marketing_intelligence import current_member,review_permission,check_write_origin
-from app.models.growth import BrandProfile,GrowthArtifact,GrowthRevision,VisibilityStudy
+from app.models.growth import BrandProfile,GrowthArtifact,GrowthRevision,VisibilityStudy,VisibilityProbe
 from app.services import growth,visibility
 
 router=APIRouter(prefix="/api/growth",tags=["growth-workspace"])
@@ -55,7 +55,7 @@ def snapshot(db,row,member):
 def capabilities(request:Request,db:Session=Depends(get_db)):
     current_member(request,db)
     return {"template_drafts":True,"model_drafts":bool(settings.marketing_model_brand_context and settings.marketing_model_base_url and settings.marketing_model_name),
-            "html_export":True,"visibility_import":True,"live_visibility_probes":False,"publication":False}
+            "html_export":True,"visibility_import":True,"live_visibility_probes":visibility.probes_enabled(),"publication":False}
 
 
 @router.get("/brand")
@@ -189,9 +189,9 @@ def link(body:growth.LinkRequest,request:Request,db:Session=Depends(get_db)):
         raise HTTPException(422,str(exc)) from None
 
 
-def study_view(row):
+def study_view(row,source="user_supplied_observations"):
     return {"id":row.id,"title":row.title,"fingerprint":row.fingerprint,"created_at":row.created_at,
-            "observation_count":len(row.payload["observations"]),"source":"user_supplied_observations"}
+            "observation_count":len(row.payload["observations"]),"source":source}
 
 
 @router.post("/visibility/studies",status_code=201)
@@ -217,7 +217,10 @@ def import_study(body:visibility.Study,request:Request,db:Session=Depends(get_db
 def studies(request:Request,limit:int=Query(50,ge=1,le=100),db:Session=Depends(get_db)):
     member=current_member(request,db)
     rows=db.query(VisibilityStudy).filter_by(org_id=member.org_id).order_by(VisibilityStudy.created_at.desc()).limit(limit).all()
-    return {"items":[study_view(row) for row in rows]}
+    ids=[row.id for row in rows]
+    probes={p.study_id for p in db.query(VisibilityProbe).filter(VisibilityProbe.org_id==member.org_id,
+             VisibilityProbe.study_id.in_(ids)).all()} if ids else set()
+    return {"items":[study_view(row,"server_model_observation" if row.id in probes else "user_supplied_observations") for row in rows]}
 
 
 @router.get("/visibility/studies/{study_id}")
@@ -227,5 +230,54 @@ def visibility_report(study_id:str,request:Request,include_evidence:bool=False,d
     if not item:
         raise HTTPException(404,"Study not found")
     study=visibility.Study.model_validate(item.payload)
-    return {"study":study_view(item),"report":visibility.analyze(study),
+    probe=db.query(VisibilityProbe).filter_by(org_id=member.org_id,study_id=item.id).first()
+    source="server_model_observation" if probe else "user_supplied_observations"
+    report=visibility.analyze(study)
+    report["source"]=source
+    if probe:
+        report["limitations"][0]="One configured model API response was captured directly by Atom; it is not a consumer search result."
+        report["probe_status"]=probe.status
+    return {"study":study_view(item,source),"report":report,
             **({"evidence":item.payload} if include_evidence else {})}
+
+
+@router.post("/visibility/probes",status_code=201)
+def model_probe(body:visibility.ProbeRequest,request:Request,db:Session=Depends(get_db)):
+    member=admin(request,db)
+    if not visibility.probes_enabled():
+        raise HTTPException(503,"Model visibility checks are not enabled by the instance administrator")
+    try:
+        body.study(settings.marketing_model_name,"failed")
+    except ValueError:
+        raise HTTPException(422,"Invalid tracked entities or model configuration") from None
+    digest=hashlib.sha256(json.dumps(body.model_dump(mode="json",exclude={"request_key"}),sort_keys=True).encode()).hexdigest()
+    old=db.query(VisibilityProbe).filter_by(org_id=member.org_id,request_key=body.request_key).first()
+    if old:
+        if old.input_fingerprint!=digest:
+            raise HTTPException(409,"Request key belongs to a different check")
+        return {"id":old.id,"status":old.status,"study_id":old.study_id}
+    from app.core.local_auth import consume_bucket
+    now=int(time.time())
+    if not consume_bucket(db,"visibility:"+member.org_id,seconds=86400,limit=30,now=now):
+        db.rollback()
+        raise HTTPException(429,"Daily model visibility check limit reached")
+    probe=VisibilityProbe(org_id=member.org_id,request_key=body.request_key,input_fingerprint=digest,
+        status="running",created_by=member.id,created_at=now)
+    db.add(probe)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        old=db.query(VisibilityProbe).filter_by(org_id=member.org_id,request_key=body.request_key).first()
+        if not old or old.input_fingerprint!=digest:
+            raise HTTPException(409,"Request key conflict") from None
+        return {"id":old.id,"status":old.status,"study_id":old.study_id}
+    study=visibility.collect_model_answer(body)
+    item=VisibilityStudy(org_id=member.org_id,title=study.title,
+        fingerprint=hashlib.sha256(("probe:"+probe.id+":"+visibility.fingerprint(study)).encode()).hexdigest(),
+        payload=visibility.canonical(study),created_by=member.id,created_at=int(time.time()))
+    db.add(item);db.flush()
+    probe.study_id=item.id
+    probe.status="completed" if study.observations[0].status=="answered" else "failed"
+    db.commit()
+    return {"id":probe.id,"status":probe.status,"study_id":item.id}

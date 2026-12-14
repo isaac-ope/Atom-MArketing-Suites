@@ -58,3 +58,17 @@ class VisibilityStudy(Base):
     payload=Column(JSON,nullable=False)
     created_by=Column(String,nullable=False)
     created_at=Column(BigInteger,nullable=False)
+
+
+class VisibilityProbe(Base):
+    """Server-owned receipt for one explicitly requested model observation."""
+    __tablename__="growth_visibility_probes"
+    __table_args__=(UniqueConstraint("org_id","request_key",name="uq_visibility_probe_request"),)
+    id=Column(String,primary_key=True,default=uid)
+    org_id=Column(String,nullable=False,index=True)
+    request_key=Column(String,nullable=False)
+    input_fingerprint=Column(String(64),nullable=False)
+    study_id=Column(String,nullable=True,index=True)
+    status=Column(String,nullable=False,default="running")
+    created_by=Column(String,nullable=False)
+    created_at=Column(BigInteger,nullable=False)

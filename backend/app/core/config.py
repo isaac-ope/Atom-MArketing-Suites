@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     marketing_model_name: str = ""
     marketing_model_api_key: str = ""
     marketing_model_brand_context: bool = False
+    marketing_visibility_probes_enabled: bool = False
     allow_campaign_pause: bool = False
 
     class Config:

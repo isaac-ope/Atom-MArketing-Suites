@@ -1,5 +1,7 @@
 """Reproducible GEO studies. API, local model and consumer observations stay separate."""
 import hashlib,json,re,unicodedata
+import httpx
+from app.core.config import settings
 from datetime import datetime,timezone
 from collections import defaultdict
 from typing import Annotated,Literal
@@ -170,3 +172,55 @@ def analyze(study):
               "Missing citations stay unknown; an explicit empty list means no citations were observed.",
               "Literal brand mentions are not necessarily recommendations; generic aliases may yield false positives.",
               "Prompt intents are kept separate to avoid mixing branded prompts with discovery prompts."]}
+
+
+class ProbeRequest(Contract):
+    title:Short
+    brand:Entity
+    competitors:list[Entity]=Field(default_factory=list,max_length=10)
+    prompt:Prompt
+    locale:Short
+    request_key:str=Field(pattern=r"^[a-zA-Z0-9_-]{12,80}$")
+    confirm_model_call:Literal[True]
+
+    def study(self, model, status, answer=None):
+        return Study(title=self.title,brand=self.brand,competitors=self.competitors,
+            prompts=[self.prompt],observations=[Observation(prompt_id=self.prompt.id,
+                engine="Configured model endpoint",model=model,surface="model_api",
+                locale=self.locale,sample=1,observed_at=datetime.now(timezone.utc),
+                status=status,answer=answer,citations=None)])
+
+
+def probes_enabled():
+    return bool(settings.marketing_visibility_probes_enabled and settings.marketing_model_base_url
+                and settings.marketing_model_name)
+
+
+def collect_model_answer(request):
+    """Send only the selected prompt, never the tracked brand/competitor metadata."""
+    configured=settings.marketing_model_name
+    try:
+        base=settings.marketing_model_base_url.rstrip("/")
+        p=urlsplit(base)
+        if p.scheme not in ("http","https") or not p.hostname or p.username or p.password or p.query or p.fragment:
+            raise ValueError("Invalid model endpoint")
+        headers={"Authorization":"Bearer "+settings.marketing_model_api_key} if settings.marketing_model_api_key else {}
+        with httpx.Client(timeout=httpx.Timeout(40.0,connect=5.0),follow_redirects=False,trust_env=False) as client:
+            with client.stream("POST",base+"/chat/completions",headers=headers,json={"model":configured,
+                "messages":[{"role":"user","content":request.prompt.text}],"max_tokens":800,"temperature":0.2}) as response:
+                response.raise_for_status()
+                buf=bytearray()
+                for chunk in response.iter_bytes():
+                    if len(buf)+len(chunk)>256*1024:
+                        raise ValueError("Model response exceeded limit")
+                    buf.extend(chunk)
+        output=json.loads(buf)
+        choice=output["choices"][0]
+        answer=choice["message"]["content"]
+        if not isinstance(answer,str) or not answer.strip() or len(answer)>12000:
+            raise ValueError("Missing or oversized model answer")
+        if choice.get("finish_reason") not in (None,"stop"):
+            raise ValueError("Incomplete model answer")
+        return request.study(output.get("model") or configured,"answered",answer)
+    except (ValueError,TypeError,KeyError,IndexError,httpx.HTTPError):
+        return request.study(configured,"failed")

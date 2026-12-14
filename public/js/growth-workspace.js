@@ -129,7 +129,7 @@
     }catch(err){fail(host,err,()=>draw());}
   }
   async function visibilityTab(host){
-    const data=await api('/api/growth/visibility/studies');if(!host.isConnected)return;
+    const [data,cap]=await Promise.all([api('/api/growth/visibility/studies'),api('/api/growth/capabilities')]);if(!host.isConnected)return;
     const c=card('Record an AI answer','Record an observed answer and its sources. Consumer, search API and model-only surfaces are not mixed.');
     const form=formIn(c);
     const title=field(form,'Study name','study-title',{maxLength:160});
@@ -163,13 +163,26 @@
     const list=e('div',null,'growth-list');
     for(const item of data.items)list.append(row(item.title,item.observation_count+' observations · '+dateText(item.created_at),btn('View report',()=>openStudy(host,item.id))));
     if(!data.items.length)empty(list,'Saved visibility studies will appear here.','Record an answer',()=>title.focus());
-    library.append(list);host.replaceChildren(c,imp,library);
+    library.append(list);
+    const probe=card('Measure a configured model','One real answer per check. This is model API visibility, not consumer search. Only the entered question is sent; citations remain unknown.');
+    if(cap.live_visibility_probes){
+      const pf=formIn(probe),name=field(pf,'Study name','probe-title',{maxLength:160}),
+        b=field(pf,'Brand name','probe-brand',{maxLength:160}), competitor=field(pf,'Competitor (optional)','probe-competitor',{required:false}),
+        q=field(pf,'Question to send','probe-prompt',{multiline:true,maxLength:1500}),lang=field(pf,'Locale label','probe-locale',{placeholder:'en-NG'}),
+        it=field(pf,'Question intent','probe-intent',{options:[['discovery','Unbranded discovery'],['comparison','Comparison'],['use_case','Use case'],['brand','Branded'],['informational','Informational']]});
+      const key=crypto.randomUUID();
+      submit(pf,'Run one model check',async msg=>{
+        const r=await api('/api/growth/visibility/probes','POST',{title:name.value,brand:{name:b.value},competitors:competitor.value?[{name:competitor.value}]:[],prompt:{id:'p1',text:q.value,intent:it.value},locale:lang.value,request_key:key,confirm_model_call:true});
+        if(r.study_id)await openStudy(host,r.study_id);else status(msg,'This request is already recorded. Reload studies before starting another check.');
+      });
+    }else probe.append(e('p','Disabled. Configure a model endpoint and explicitly enable visibility checks.','t-meta'));
+    host.replaceChildren(probe,c,imp,library);
   }
   async function openStudy(host,id){
     loading(host);
     try{
       const result=await api('/api/growth/visibility/studies/'+encodeURIComponent(id));if(!host.isConnected)return;
-      const c=card(result.study.title,'User-supplied observations · '+result.study.observation_count+' samples');
+      const c=card(result.study.title,(result.study.source==='server_model_observation'?'Server-captured model observation':'User-supplied observations')+' · '+result.study.observation_count+' samples');
       c.append(btn('Back to studies',()=>draw()));
       for(const group of result.report.groups){
         const section=card(group.engine+' · '+group.surface.replaceAll('_',' '),group.model+' · '+group.locale+' · '+group.intent+' · '+group.answered+'/'+group.attempted+' answered');
